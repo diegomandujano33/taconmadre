@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TACONMADRE | Menú QR en Vivo y Panel Tablet</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter y Bebas Neue para estilo taquería moderno -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- FontAwesome para íconos -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- QRCode.js para generación de código QR dinámico -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Bebas Neue', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              red: '#E11D48',
+              redDark: '#9F1239',
+              gold: '#F59E0B',
+              neon: '#22C55E',
+              carbon: '#0F1115',
+              slate: '#181B22',
+              card: '#1F242E',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Personalización sutil de scrollbar y animaciones */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0F1115; }
+    ::-webkit-scrollbar-thumb { background: #333A48; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #E11D48; }
+    
+    @keyframes pulseNeon {
+      0%, 100% { box-shadow: 0 0 8px rgba(34, 197, 94, 0.5); }
+      50% { box-shadow: 0 0 18px rgba(34, 197, 94, 0.9); }
+    }
+    .neon-badge {
+      animation: pulseNeon 2.5s infinite;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #qr-print-area, #qr-print-area * { visibility: visible; }
+      #qr-print-area {
+        position: fixed;
+        inset: 0;
+        background: white !important;
+        color: black !important;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+      }
+    }
+  </style>
+</head>
+<body class="bg-brand-carbon text-gray-100 font-sans min-h-screen flex flex-col selection:bg-brand-red selection:text-white">
+
+  <!-- BARRA SUPERIOR DE NAVEGACIÓN / CAMBIO DE ROL (CLIENTE VS TABLET ADMIN) -->
+  <header class="sticky top-0 z-40 bg-brand-slate/95 backdrop-blur-md border-b border-gray-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- Marca TACONMADRE -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-brand-red to-brand-redDark flex items-center justify-center shadow-md shadow-brand-red/30 border border-red-400/30">
+          <i class="fa-solid fa-fire-flame-curved text-white text-xl"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-display text-3xl sm:text-4xl tracking-wider text-brand-red leading-none drop-shadow">TACONMADRE</h1>
+            <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-green-500/15 text-brand-neon border border-green-500/40">
+              <span class="w-2 h-2 rounded-full bg-brand-neon animate-ping"></span> EN VIVO
+            </span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-gray-400">Tacos al carbón & comal • Menú digital actualizado</p>
+        </div>
+      </div>
+
+      <!-- Selector de Vista (Cliente QR / Tablet Administrador) -->
+      <div class="flex items-center bg-brand-carbon p-1 rounded-xl border border-gray-800">
+        <button id="btn-view-client" onclick="switchView('client')" class="px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-2 bg-brand-red text-white shadow">
+          <i class="fa-solid fa-qrcode"></i>
+          <span>Menú Cliente</span>
+        </button>
+        <button id="btn-view-admin" onclick="switchView('admin')" class="px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-2 text-gray-400 hover:text-white">
+          <i class="fa-solid fa-tablet-screen-button"></i>
+          <span>Tablet Admin</span>
+          <span id="admin-pending-badge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-brand-gold text-black font-extrabold">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES TOAST (Reemplazo seguro de alert) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- VISTA 1: CLIENTE (ESCANEO DE QR, MENÚ EN VIVO, CARRITO Y SEGUIMIENTO) -->
+  <!-- ===================================================================== -->
+  <main id="view-client" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 pb-28">
+    
+    <!-- Banner informativo / Seguimiento de pedido activo si el cliente ya pidió -->
+    <div id="active-order-banner" class="hidden mb-6 rounded-2xl bg-gradient-to-r from-brand-slate via-gray-900 to-brand-slate border-2 border-brand-gold/70 p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+          <div class="w-12 h-12 rounded-xl bg-brand-gold/20 border border-brand-gold/40 flex items-center justify-center text-brand-gold shrink-0 mt-0.5">
+            <i class="fa-solid fa-motorcycle text-2xl"></i>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-brand-gold text-black" id="banner-order-folio">PEDIDO #000</span>
+              <span class="text-xs font-semibold text-brand-neon" id="banner-order-status">En preparación</span>
+            </div>
+            <h2 class="text-base sm:text-lg font-bold text-white mt-1" id="banner-order-title">Tu orden está siendo atendida en la plancha</h2>
+            <p class="text-xs sm:text-sm text-gray-300 mt-0.5" id="banner-order-subtitle">El taquero actualizará tu tiempo de llegada en breve.</p>
+          </div>
+        </div>
+        <div class="flex items-center justify-between md:justify-end gap-4 bg-brand-carbon/90 px-4 py-3 rounded-xl border border-gray-800">
+          <div class="text-left md:text-right">
+            <span class="block text-[11px] uppercase tracking-wider text-gray-400">Tiempo aprox. de llegada</span>
+            <span class="text-2xl sm:text-3xl font-display tracking-wide text-brand-neon" id="banner-order-eta">Calculando...</span>
+          </div>
+          <button onclick="openOrderStatusModal()" class="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-white border border-gray-700 transition">
+            Ver Detalle
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cabecera del Menú QR -->
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 border-b border-gray-800 pb-4">
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-semibold text-brand-gold mb-1">
+          <i class="fa-solid fa-utensils"></i>
+          <span>MENÚ ACTUALIZADO AL INSTANTE • VERSIÓN #<span id="client-menu-version">1</span></span>
+        </div>
+        <h2 class="font-display text-3xl sm:text-4xl tracking-wide text-white">¿DE QUÉ VAN A SER HOY?</h2>
+        <p class="text-xs sm:text-sm text-gray-400">Selecciona tus cortes, agrégales queso (+$5) si gustas y arma tu orden.</p>
+      </div>
+
+      <!-- Filtros rápidos por categoría -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <button onclick="filterCategory('all')" data-cat="all" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-red text-white whitespace-nowrap transition">Todo</button>
+        <button onclick="filterCategory('tacos')" data-cat="tacos" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-slate text-gray-300 hover:bg-gray-800 border border-gray-800 whitespace-nowrap transition">🌮 Tacos</button>
+        <button onclick="filterCategory('antojitos')" data-cat="antojitos" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-slate text-gray-300 hover:bg-gray-800 border border-gray-800 whitespace-nowrap transition">🍲 Frijoles</button>
+        <button onclick="filterCategory('refrescos')" data-cat="refrescos" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-slate text-gray-300 hover:bg-gray-800 border border-gray-800 whitespace-nowrap transition">🥤 Refrescos</button>
+        <button onclick="filterCategory('dulces')" data-cat="dulces" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-slate text-gray-300 hover:bg-gray-800 border border-gray-800 whitespace-nowrap transition">🍬 Dulces</button>
+      </div>
+    </div>
+
+    <!-- Grid Principal: Catálogo a la izquierda, Carrito fijo/lateral a la derecha en desktop -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- CATÁLOGO DE PRODUCTOS (8 columnas en lg) -->
+      <div id="client-menu-grid" class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Se renderiza dinámicamente con JS -->
+      </div>
+
+      <!-- CARRITO Y CHECKOUT LATERAL (4 columnas en lg) -->
+      <div id="client-cart-panel" class="lg:col-span-4 bg-brand-slate rounded-2xl border border-gray-800 p-4 sm:p-5 shadow-2xl lg:sticky lg:top-20">
+        <div class="flex items-center justify-between border-b border-gray-800 pb-3 mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-brand-red/20 text-brand-red flex items-center justify-center">
+              <i class="fa-solid fa-bag-shopping"></i>
+            </div>
+            <div>
+              <h3 class="font-bold text-base text-white">Tu Orden</h3>
+              <p class="text-[11px] text-gray-400" id="cart-items-count">0 productos agregados</p>
+            </div>
+          </div>
+          <button onclick="clearCart()" class="text-xs text-gray-400 hover:text-brand-red transition" title="Vaciar carrito">
+            <i class="fa-solid fa-trash-can"></i> Limpiar
+          </button>
+        </div>
+
+        <!-- Lista de items en el carrito -->
+        <div id="cart-items-list" class="space-y-2.5 max-h-64 overflow-y-auto pr-1 mb-4">
+          <div class="text-center py-8 text-gray-500 text-sm">
+            <i class="fa-solid fa-plate-wheat text-3xl mb-2 opacity-40 block"></i>
+            Aún no agregas tacos a tu orden.
+          </div>
+        </div>
+
+        <!-- Nota para la taquería -->
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-gray-300 mb-1">Indicaciones para el taquero (opcional)</label>
+          <input type="text" id="order-notes" placeholder="Ej. Con todo, salsa aparte, sin cebolla..." class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-red" />
+        </div>
+
+        <!-- Datos del cliente -->
+        <div class="space-y-2.5 mb-4 border-t border-gray-800 pt-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 mb-1">Tu Nombre *</label>
+            <input type="text" id="customer-name" placeholder="Ej. Carlos Mendoza" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-red" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 mb-1">Dirección de entrega o Mesa *</label>
+            <input type="text" id="customer-address" placeholder="Ej. Calle Hidalgo #45, Col. Centro / Mesa 3" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-red" />
+          </div>
+        </div>
+
+        <!-- Método de Pago -->
+        <div class="mb-4 border-t border-gray-800 pt-3">
+          <label class="block text-xs font-semibold text-gray-300 mb-2">Método de Pago *</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="selectPaymentMethod('efectivo')" id="pay-btn-efectivo" class="pay-method-btn p-2.5 rounded-xl border-2 border-brand-red bg-brand-red/15 text-white flex flex-col items-center gap-1 transition">
+              <i class="fa-solid fa-money-bill-wave text-brand-neon text-base"></i>
+              <span class="text-[11px] font-bold">Efectivo</span>
+            </button>
+            <button type="button" onclick="selectPaymentMethod('tarjeta')" id="pay-btn-tarjeta" class="pay-method-btn p-2.5 rounded-xl border border-gray-700 bg-brand-carbon text-gray-400 hover:text-white flex flex-col items-center gap-1 transition">
+              <i class="fa-solid fa-credit-card text-brand-gold text-base"></i>
+              <span class="text-[11px] font-bold">Tarjeta</span>
+            </button>
+            <button type="button" onclick="selectPaymentMethod('transferencia')" id="pay-btn-transferencia" class="pay-method-btn p-2.5 rounded-xl border border-gray-700 bg-brand-carbon text-gray-400 hover:text-white flex flex-col items-center gap-1 transition">
+              <i class="fa-solid fa-building-columns text-sky-400 text-base"></i>
+              <span class="text-[11px] font-bold">Transferencia</span>
+            </button>
+          </div>
+
+          <!-- Detalles dinámicos según método de pago -->
+          <!-- 1. Efectivo -->
+          <div id="payment-details-efectivo" class="mt-3 p-3 rounded-xl bg-brand-carbon border border-gray-800">
+            <label class="block text-xs text-gray-300 mb-1">¿Con cuánto billete pagas? (Para llevar tu cambio)</label>
+            <div class="flex items-center gap-2">
+              <span class="text-gray-400 font-bold">$</span>
+              <input type="number" id="cash-paid-amount" oninput="updateChangePreview()" placeholder="Ej. 200 o 500" class="w-full bg-brand-slate border border-gray-700 rounded-lg px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-brand-neon" />
+            </div>
+            <div class="mt-2 flex items-center justify-between text-xs">
+              <span class="text-gray-400">Cambio a entregar:</span>
+              <span id="cash-change-preview" class="font-bold text-brand-neon">$0.00 MXN</span>
+            </div>
+          </div>
+
+          <!-- 2. Tarjeta -->
+          <div id="payment-details-tarjeta" class="hidden mt-3 p-3 rounded-xl bg-brand-carbon border border-gray-800 text-xs text-gray-300">
+            <div class="flex items-center gap-2 text-brand-gold font-semibold mb-1">
+              <i class="fa-solid fa-wifi"></i>
+              <span>Terminal inalámbrica a domicilio / mesa</span>
+            </div>
+            <p class="text-gray-400">Aceptamos Visa, Mastercard, Amex y vales electrónicos al entregar tu pedido.</p>
+          </div>
+
+          <!-- 3. Transferencia Bancaria (Con regla estricta de captura por WhatsApp) -->
+          <div id="payment-details-transferencia" class="hidden mt-3 p-3.5 rounded-xl bg-sky-950/40 border border-sky-500/40 text-xs space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sky-300 uppercase tracking-wide">Datos para Transferencia</span>
+              <button type="button" onclick="copyClabe()" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 font-semibold text-[11px] flex items-center gap-1 transition">
+                <i class="fa-regular fa-copy"></i> Copiar CLABE
+              </button>
+            </div>
+            <div class="bg-brand-carbon p-2.5 rounded-lg border border-gray-800 space-y-1">
+              <div class="flex justify-between">
+                <span class="text-gray-400">Banco / Titular:</span>
+                <span class="font-semibold text-white" id="client-bank-name">BBVA - TACONMADRE</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-gray-400">CLABE / Cuenta:</span>
+                <span class="font-mono font-bold text-brand-gold select-all" id="client-bank-clabe">012180015489234567</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-gray-400">WhatsApp Taquería:</span>
+                <span class="font-mono font-bold text-brand-neon" id="client-whatsapp-num">55 1234 5678</span>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/50 text-amber-200 flex items-start gap-2">
+              <i class="fa-solid fa-triangle-exclamation text-brand-gold mt-0.5 shrink-0"></i>
+              <p class="leading-relaxed">
+                <strong>IMPORTANTE:</strong> Hasta que mandes <strong>captura de pantalla de la transferencia</strong> al número de WhatsApp mostrado, se le dará salida a tu pedido.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Total y Botón Confirmar Pedido -->
+        <div class="border-t border-gray-800 pt-3">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-sm text-gray-300 font-medium">Total a pagar:</span>
+            <span class="text-2xl font-extrabold text-white" id="cart-total-display">$0.00 <span class="text-xs font-normal text-gray-400">MXN</span></span>
+          </div>
+          <button onclick="submitOrder()" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-red to-brand-redDark hover:from-rose-500 hover:to-brand-red text-white font-extrabold text-sm uppercase tracking-wider shadow-lg shadow-brand-red/30 transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+            <i class="fa-solid fa-paper-plane"></i>
+            <span>Realizar Pedido Ahora</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Botón flotante en móvil para bajar rápido al carrito -->
+    <div id="mobile-cart-fab" class="lg:hidden fixed bottom-4 left-4 right-4 z-30">
+      <button onclick="scrollToCart()" class="w-full py-3.5 px-5 rounded-2xl bg-brand-red text-white font-bold shadow-2xl shadow-black border border-red-400/30 flex items-center justify-between">
+        <span class="flex items-center gap-2">
+          <span class="bg-black/30 px-2.5 py-0.5 rounded-lg text-xs" id="fab-count">0</span>
+          <span>Ver Mi Orden</span>
+        </span>
+        <span class="font-extrabold" id="fab-total">$0.00 MXN</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VISTA 2: PANEL ADMINISTRADOR (TABLET EN TAQUERÍA)                     -->
+  <!-- ===================================================================== -->
+  <section id="view-admin" class="hidden flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 pb-16">
+    
+    <!-- Encabezado Tablet Admin y Sub-pestañas -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 bg-brand-slate p-4 rounded-2xl border border-gray-800">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-brand-gold">Modo Tablet • Control Operativo</span>
+        <h2 class="font-display text-3xl text-white tracking-wide">PANEL DE CONTROL TACONMADRE</h2>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="switchAdminTab('orders')" id="tab-admin-orders" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-red text-white flex items-center gap-2">
+          <i class="fa-solid fa-bell-concierge"></i> Pedidos Activos
+        </button>
+        <button onclick="switchAdminTab('inventory')" id="tab-admin-inventory" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-carbon text-gray-300 border border-gray-700 hover:text-white flex items-center gap-2">
+          <i class="fa-solid fa-toggle-on"></i> Carnes y Menú
+        </button>
+        <button onclick="switchAdminTab('qr')" id="tab-admin-qr" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-carbon text-gray-300 border border-gray-700 hover:text-white flex items-center gap-2">
+          <i class="fa-solid fa-qrcode"></i> Código QR Vivo
+        </button>
+        <button onclick="switchAdminTab('accounting')" id="tab-admin-accounting" class="admin-tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-carbon text-gray-300 border border-gray-700 hover:text-white flex items-center gap-2">
+          <i class="fa-solid fa-cash-register"></i> Caja y Cambios
+        </button>
+      </div>
+    </div>
+
+    <!-- SUB-VISTA ADMIN 1: GESTIÓN DE PEDIDOS ENTRANTES Y TIEMPO DE LLEGADA -->
+    <div id="admin-section-orders" class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-fire text-brand-red"></i> Comandas y Tiempos de Entrega
+        </h3>
+        <span class="text-xs text-gray-400">Asigna los minutos aproximados según la distancia del cliente</span>
+      </div>
+
+      <div id="admin-orders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Se renderiza dinámicamente -->
+      </div>
+    </div>
+
+    <!-- SUB-VISTA ADMIN 2: INVENTARIO EN TIEMPO REAL (DISPONIBILIDAD DE CARNES Y REFRESCOS) -->
+    <div id="admin-section-inventory" class="hidden space-y-4">
+      <div class="bg-brand-slate p-4 rounded-2xl border border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-bold text-white">Disponibilidad de Carnes, Refrescos y Extras</h3>
+          <p class="text-xs text-gray-400">Apaga lo que se vaya terminando en el turno. El menú del QR se actualiza al instante.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="setAllStock(true)" class="px-3 py-2 rounded-xl bg-green-600/20 text-brand-neon border border-green-500/40 text-xs font-bold hover:bg-green-600/30">
+            Activar Todo
+          </button>
+          <span class="px-3 py-2 rounded-xl bg-brand-carbon border border-gray-700 text-xs text-gray-300">
+            Versión Menú: <strong id="admin-menu-version" class="text-brand-gold">1</strong>
+          </span>
+        </div>
+      </div>
+
+      <!-- Tabla/Tarjetas táctiles de inventario -->
+      <div id="admin-inventory-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <!-- Renderizado con JS -->
+      </div>
+    </div>
+
+    <!-- SUB-VISTA ADMIN 3: CÓDIGO QR DINÁMICO Y CONFIGURACIÓN BANCARIA/WHATSAPP -->
+    <div id="admin-section-qr" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Tarjeta del QR -->
+      <div id="qr-print-area" class="lg:col-span-6 bg-brand-slate p-6 rounded-2xl border border-gray-800 flex flex-col items-center text-center">
+        <span class="px-3 py-1 rounded-full bg-brand-red/20 text-brand-red text-xs font-extrabold uppercase tracking-wider mb-2">
+          Escanea para ordenar
+        </span>
+        <h3 class="font-display text-4xl text-brand-red tracking-wider">TACONMADRE</h3>
+        <p class="text-xs text-gray-400 mb-4">Menú en vivo • Actualización #<span id="qr-version-label">1</span></p>
+        
+        <div class="bg-white p-4 rounded-2xl shadow-xl border-4 border-brand-gold mb-4">
+          <div id="qrcode-container"></div>
+        </div>
+
+        <p class="text-[11px] text-gray-400 max-w-xs mb-4 break-all" id="qr-url-preview"></p>
+
+        <div class="flex flex-wrap justify-center gap-3 w-full">
+          <button onclick="regenerateQR(true)" class="px-4 py-2.5 rounded-xl bg-brand-gold text-black font-bold text-xs flex items-center gap-2 hover:bg-amber-400 transition">
+            <i class="fa-solid fa-rotate"></i> Actualizar QR con Menú Actual
+          </button>
+          <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs border border-gray-700 flex items-center gap-2 hover:bg-gray-700 transition">
+            <i class="fa-solid fa-print"></i> Imprimir QR
+          </button>
+        </div>
+      </div>
+
+      <!-- Configuración de Cuenta Transferencia y WhatsApp -->
+      <div class="lg:col-span-6 bg-brand-slate p-6 rounded-2xl border border-gray-800 space-y-4">
+        <div class="border-b border-gray-800 pb-3">
+          <h3 class="text-lg font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-brand-gold"></i> Datos de Pago y Contacto
+          </h3>
+          <p class="text-xs text-gray-400">Estos datos aparecen al cliente cuando selecciona "Transferencia".</p>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 mb-1">Banco y Nombre del Titular</label>
+            <input type="text" id="admin-cfg-bank" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-brand-gold focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 mb-1">Número de Cuenta / CLABE Interbancaria</label>
+            <input type="text" id="admin-cfg-clabe" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-brand-gold focus:border-brand-gold focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 mb-1">WhatsApp de la Taquería (10 dígitos para envíos de captura)</label>
+            <input type="text" id="admin-cfg-whatsapp" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-brand-neon focus:border-brand-gold focus:outline-none" />
+          </div>
+          <button onclick="saveBusinessConfig()" class="w-full py-3 rounded-xl bg-brand-red hover:bg-rose-500 text-white font-bold text-sm transition">
+            Guardar Datos Bancarios y WhatsApp
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-VISTA ADMIN 4: CONTABILIDAD, GANANCIAS Y CONTROL DE CAMBIOS -->
+    <div id="admin-section-accounting" class="hidden space-y-6">
+      
+      <!-- KPIs Principales -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-brand-slate p-5 rounded-2xl border border-gray-800">
+          <span class="text-xs font-semibold text-gray-400 uppercase">Ventas Totales del Turno</span>
+          <div class="text-3xl font-extrabold text-brand-neon mt-1" id="kpi-total-sales">$0.00</div>
+          <span class="text-[11px] text-gray-400 mt-1 block" id="kpi-orders-count">0 pedidos registrados</span>
+        </div>
+
+        <div class="bg-brand-slate p-5 rounded-2xl border border-gray-800">
+          <span class="text-xs font-semibold text-gray-400 uppercase">Desglose por Método</span>
+          <div class="mt-2 space-y-1 text-xs">
+            <div class="flex justify-between"><span class="text-gray-300">💵 Efectivo (Ventas):</span> <strong class="text-white" id="kpi-cash-sales">$0.00</strong></div>
+            <div class="flex justify-between"><span class="text-gray-300">🏦 Transferencia:</span> <strong class="text-sky-400" id="kpi-transfer-sales">$0.00</strong></div>
+            <div class="flex justify-between"><span class="text-gray-300">💳 Tarjeta:</span> <strong class="text-brand-gold" id="kpi-card-sales">$0.00</strong></div>
+          </div>
+        </div>
+
+        <div class="bg-brand-slate p-5 rounded-2xl border border-gray-800">
+          <span class="text-xs font-semibold text-gray-400 uppercase">Total Cambios Entregados</span>
+          <div class="text-3xl font-extrabold text-brand-gold mt-1" id="kpi-total-change">$0.00</div>
+          <span class="text-[11px] text-gray-400 mt-1 block">Feria entregada a repartidores/clientes</span>
+        </div>
+
+        <div class="bg-brand-slate p-5 rounded-2xl border-2 border-brand-neon/40">
+          <span class="text-xs font-semibold text-brand-neon uppercase">Efectivo Físico en Caja</span>
+          <div class="text-3xl font-extrabold text-white mt-1" id="kpi-net-drawer">$0.00</div>
+          <span class="text-[11px] text-gray-400 mt-1 block">Fondo inicial + Efectivo recibido - Cambios</span>
+        </div>
+      </div>
+
+      <!-- Ajuste de Fondo Inicial de Caja y Tabla de Movimientos de Cambio -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 bg-brand-slate p-5 rounded-2xl border border-gray-800 h-fit space-y-4">
+          <h4 class="font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-vault text-brand-gold"></i> Fondo Inicial de Caja (Cambio)
+          </h4>
+          <p class="text-xs text-gray-400">Ingresa con cuánto dinero en morralla/billetes arrancó la caja hoy para que el cuadre sea exacto.</p>
+          <div>
+            <label class="block text-xs text-gray-300 mb-1">Monto Inicial ($ MXN)</label>
+            <input type="number" id="admin-initial-cash" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:border-brand-neon focus:outline-none" />
+          </div>
+          <button onclick="updateInitialCash()" class="w-full py-2.5 rounded-xl bg-brand-neon text-black font-extrabold text-xs uppercase tracking-wider hover:bg-green-400 transition">
+            Actualizar Fondo de Caja
+          </button>
+          <button onclick="resetShiftData()" class="w-full py-2 rounded-xl bg-gray-800 hover:bg-red-950 text-gray-400 hover:text-red-300 border border-gray-700 text-xs transition">
+            Cerrar Turno / Reiniciar Pedidos
+          </button>
+        </div>
+
+        <div class="lg:col-span-8 bg-brand-slate p-5 rounded-2xl border border-gray-800">
+          <h4 class="font-bold text-white mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-receipt text-brand-red"></i> Bitácora de Pagos y Cambios por Pedido
+          </h4>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-gray-800 text-gray-400 uppercase">
+                <tr>
+                  <th class="py-2.5 px-2">Folio</th>
+                  <th class="py-2.5 px-2">Cliente</th>
+                  <th class="py-2.5 px-2">Método</th>
+                  <th class="py-2.5 px-2">Consumo</th>
+                  <th class="py-2.5 px-2">Pagó con</th>
+                  <th class="py-2.5 px-2">Cambio</th>
+                </tr>
+              </thead>
+              <tbody id="accounting-table-body" class="divide-y divide-gray-800/70">
+                <!-- Renderizado dinámico -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CONFIRMACIÓN DE PEDIDO / SEGUIMIENTO EN VIVO PARA EL CLIENTE -->
+  <!-- ===================================================================== -->
+  <div id="order-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-brand-slate border border-gray-700 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-full bg-brand-neon/20 text-brand-neon flex items-center justify-center">
+            <i class="fa-solid fa-check text-lg"></i>
+          </span>
+          <div>
+            <h3 class="font-bold text-lg text-white">¡Orden Registrada!</h3>
+            <p class="text-xs text-gray-400" id="modal-order-folio">Folio #TM-001</p>
+          </div>
+        </div>
+        <button onclick="closeOrderModal()" class="w-8 h-8 rounded-full bg-gray-800 text-gray-400 hover:text-white flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Bloque de Tiempo Estimado -->
+      <div class="bg-brand-carbon p-4 rounded-2xl border border-gray-800 text-center">
+        <span class="text-xs uppercase tracking-wider text-gray-400">Tiempo Aproximado de Llegada</span>
+        <div class="font-display text-4xl sm:text-5xl text-brand-neon tracking-wide my-1" id="modal-order-eta">20 - 30 MIN</div>
+        <p class="text-xs text-gray-400" id="modal-order-status-desc">El administrador ajusta este tiempo en tiempo real según tu distancia.</p>
+      </div>
+
+      <!-- Alerta especial si eligió transferencia -->
+      <div id="modal-transfer-box" class="hidden p-4 rounded-2xl bg-sky-950/50 border border-sky-500/50 space-y-3 text-xs">
+        <div class="flex items-start gap-2.5 text-amber-200">
+          <i class="fa-solid fa-circle-exclamation text-brand-gold text-base mt-0.5"></i>
+          <p>
+            <strong>RECORDATORIO DE SALIDA:</strong> Tu pedido está en espera. Hasta que envíes <strong>captura de pantalla de la transferencia</strong> por WhatsApp se le dará salida.
+          </p>
+        </div>
+        <div class="bg-brand-carbon p-2.5 rounded-xl border border-gray-800 flex items-center justify-between">
+          <div>
+            <span class="text-gray-400 block">CLABE / Cuenta:</span>
+            <span class="font-mono font-bold text-brand-gold" id="modal-clabe-text">012180015489234567</span>
+          </div>
+          <button onclick="copyClabe()" class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-white font-semibold">Copiar</button>
+        </div>
+        <a id="modal-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-green-600 hover:bg-green-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg">
+          <i class="fa-brands fa-whatsapp text-lg"></i>
+          <span>Enviar Captura por WhatsApp Ahora</span>
+        </a>
+      </div>
+
+      <!-- Resumen del pedido -->
+      <div class="space-y-2 text-xs">
+        <h4 class="font-bold text-gray-300 uppercase">Resumen de tu orden</h4>
+        <div id="modal-order-summary" class="bg-brand-carbon p-3 rounded-xl border border-gray-800 space-y-1.5 text-gray-300"></div>
+      </div>
+
+      <button onclick="closeOrderModal()" class="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-sm">
+        Entendido, seguir viendo menú
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: LÓGICA DE DATOS, SINCRONIZACIÓN, QR Y CONTABILIDAD        -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. CATÁLOGO BASE CON RUTAS DE IMÁGENES REALES Y RESEÑAS DE TACONMADRE
+    // =========================================================================
+    const DEFAULT_MENU = [
+      // TACOS ($35 base, Aguja $50, Bistec $40 | Todos con opción +$5 con queso)
+      { id: 'suadero', name: 'Taco de Suadero', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/suadero.jpg', review: 'Suave corte confitado al estilo tradicional, jugoso y dorado en su punto.' },
+      { id: 'barriga', name: 'Taco de Barriga', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/barriga.jpg', review: 'Corte con el balance perfecto de sabor y textura suave al comal.' },
+      { id: 'arrachera', name: 'Taco de Arrachera', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/arrachera.jpg', review: 'Marinada especial de la casa, tierna y asada al carbón.' },
+      { id: 'bistec', name: 'Taco de Bistec', category: 'tacos', price: 40, allowCheese: true, available: true, img: 'img/bistec.jpg', review: 'Carne magra de res picada al momento con toque de sal de grano.' },
+      { id: 'aguja', name: 'Taco de Aguja', category: 'tacos', price: 50, allowCheese: true, available: true, img: 'img/aguja.jpg', review: 'Corte norteño jugoso con marmoleo intenso y sabor inigualable.' },
+      { id: 'pollo', name: 'Taco de Pollo', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/pollo.jpg', review: 'Pechuga sazonada a la plancha, ligera y llena de sabor.' },
+      { id: 'chistorra', name: 'Taco de Chistorra', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/chistorra.jpg', review: 'Embutido artesanal doradito por fuera y jugoso por dentro.' },
+      { id: 'chorizo_verde', name: 'Taco de Chorizo Verde', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/chorizo-verde.jpg', review: 'Receta estilo Toluca con hierbas frescas y un toque especiado.' },
+      { id: 'chorizo_argentino', name: 'Taco de Chorizo Argentino', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/chorizo-argentino.jpg', review: 'Corte grueso a la parrilla con especias tradicionales.' },
+      { id: 'machito', name: 'Taco de Machito', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/machito.jpg', review: 'Especialidad tradicional bien doradita para los verdaderos conocedores.' },
+      { id: 'jabali', name: 'Taco de Jabalí', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/jabali.jpg', review: 'Carne exótica de sabor intenso y textura firme, única en la zona.' },
+      { id: 'costilla', name: 'Taco de Costilla', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/costilla.jpg', review: 'Carne deshuesada jugosa directo del hueso al comal.' },
+
+      // ANTOJITOS / COMPLEMENTOS
+      { id: 'frijoles', name: 'Vaso de Frijoles tipo Charro', category: 'antojitos', price: 20, allowCheese: true, available: true, img: 'img/frijoles-charros.jpg', review: 'Caldositos, preparados con tocino, salchicha, cilantro y un toque de chile.' },
+
+      // REFRESCOS
+      { id: 'boing_mango', name: 'Boing de Mango', category: 'refrescos', price: 25, allowCheese: false, available: true, img: 'img/boing-mango.jpg', review: 'Néctar clásico de mango bien frío, el compañero ideal.' },
+      { id: 'coca_vidrio', name: 'Coca-Cola de Vidrio', category: 'refrescos', price: 25, allowCheese: false, available: true, img: 'img/coca-vidrio.jpg', review: 'La clásica bien helada en botella de vidrio, indispensable para el taco.' },
+
+      // DULCES
+      { id: 'bolsita_dulces', name: 'Bolsita de Dulces', category: 'dulces', price: 10, allowCheese: false, available: true, img: 'img/bolsita-dulces.jpg', review: 'Surtido de dulces tradicionales mexicanos para cerrar con broche de oro.' }
+    ];
+
+    const STORAGE_KEY = 'taconmadre_app_state_v1';
+
+    // Estado global de la aplicación
+    let appState = {
+      menuVersion: 1,
+      menu: JSON.parse(JSON.stringify(DEFAULT_MENU)),
+      config: {
+        bankName: 'BBVA - TACONMADRE',
+        clabe: '012180015489234567',
+        whatsapp: '5512345678',
+        initialCash: 500
+      },
+      orders: [
+        {
+          id: 'TM-101',
+          customerName: 'Luis Ramírez (Ejemplo)',
+          address: 'Av. Reforma #120, Col. Centro',
+          notes: 'Con cilantro, cebolla y salsa roja aparte',
+          items: [
+            { id: 'suadero', name: 'Taco de Suadero', withCheese: true, unitPrice: 40, qty: 3 },
+            { id: 'coca_vidrio', name: 'Coca-Cola de Vidrio', withCheese: false, unitPrice: 25, qty: 1 }
+          ],
+          total: 145,
+          paymentMethod: 'efectivo',
+          cashPaid: 200,
+          changeDue: 55,
+          paymentVerified: true,
+          status: 'En preparación',
+          etaMinutes: 20,
+          createdAt: new Date(Date.now() - 1000 * 60 * 8).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]
+    };
+
+    // Estado local de sesión cliente
+    let cart = [];
+    let selectedCategory = 'all';
+    let selectedPayment = 'efectivo';
+    let currentClientOrderId = null;
+    let qrInstance = null;
+
+    // =========================================================================
+    // 2. PERSISTENCIA Y SINCRONIZACIÓN EN TIEMPO REAL (MULTI-PESTAÑA / TABLET)
+    // =========================================================================
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          appState = { ...appState, ...parsed };
+        } else {
+          saveState(false);
+        }
+      } catch (e) {
+        console.error('Error cargando estado:', e);
+      }
+    }
+
+    function saveState(incrementVersion = false) {
+      try {
+        if (incrementVersion) {
+          appState.menuVersion = (appState.menuVersion || 1) + 1;
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        renderAll();
+      } catch (e) {
+        console.error('Error guardando estado:', e);
+      }
+    }
+
+    // Escuchar cambios desde otra pestaña (ej. Tablet Admin actualiza y Cliente lo ve al instante)
+    window.addEventListener('storage', (event) => {
+      if (event.key === STORAGE_KEY && event.newValue) {
+        appState = JSON.parse(event.newValue);
+        // Validar si algún producto en el carrito del cliente se agotó
+        validateCartAgainstStock();
+        renderAll();
+        showToast('Menú / Pedidos actualizados en tiempo real', 'info');
+      }
+    });
+
+    // =========================================================================
+    // 3. NAVEGACIÓN ENTRE VISTAS Y PESTAÑAS
+    // =========================================================================
+    function switchView(view) {
+      const clientEl = document.getElementById('view-client');
+      const adminEl = document.getElementById('view-admin');
+      const btnClient = document.getElementById('btn-view-client');
+      const btnAdmin = document.getElementById('btn-view-admin');
+
+      if (view === 'client') {
+        clientEl.classList.remove('hidden');
+        adminEl.classList.add('hidden');
+        btnClient.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-2 bg-brand-red text-white shadow';
+        btnAdmin.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-2 text-gray-400 hover:text-white';
+      } else {
+        clientEl.classList.add('hidden');
+        adminEl.classList.remove('hidden');
+        btnAdmin.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-2 bg-brand-red text-white shadow';
+        btnClient.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-2 text-gray-400 hover:text-white';
+        regenerateQR(false);
+      }
+      renderAll();
+    }
+
+    function switchAdminTab(tab) {
+      const sections = ['orders', 'inventory', 'qr', 'accounting'];
+      sections.forEach(s => {
+        document.getElementById(`admin-section-${s}`).classList.toggle('hidden', s !== tab);
+        const btn = document.getElementById(`tab-admin-${s}`);
+        if (s === tab) {
+          btn.className = 'admin-tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-red text-white flex items-center gap-2';
+        } else {
+          btn.className = 'admin-tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-carbon text-gray-300 border border-gray-700 hover:text-white flex items-center gap-2';
+        }
+      });
+      if (tab === 'qr') regenerateQR(false);
+    }
+
+    // =========================================================================
+    // 4. RENDERIZADO DE VISTA CLIENTE (MENÚ CON ESPACIO PARA FOTOS REALES)
+    // =========================================================================
+    function filterCategory(cat) {
+      selectedCategory = cat;
+      document.querySelectorAll('.cat-pill').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.className = 'cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-red text-white whitespace-nowrap transition';
+        } else {
+          btn.className = 'cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-slate text-gray-300 hover:bg-gray-800 border border-gray-800 whitespace-nowrap transition';
+        }
+      });
+      renderClientMenu();
+    }
+
+    function renderClientMenu() {
+      const grid = document.getElementById('client-menu-grid');
+      document.getElementById('client-menu-version').textContent = appState.menuVersion;
+
+      const filtered = selectedCategory === 'all'
+        ? appState.menu
+        : appState.menu.filter(item => item.category === selectedCategory);
+
+      grid.innerHTML = filtered.map(item => {
+        const isAvailable = item.available;
+        return `
+          <article class="rounded-2xl bg-brand-slate border ${isAvailable ? 'border-gray-800 hover:border-brand-red/60' : 'border-gray-800/60 opacity-60'} overflow-hidden flex flex-col justify-between transition shadow-lg">
+            <div>
+              <!-- ESPACIO DEDICADO PARA IMAGEN REAL CON FALLBACK VISUAL -->
+              <div class="relative h-44 w-full bg-brand-carbon overflow-hidden group">
+                <img 
+                  src="${item.img}" 
+                  alt="${item.name}" 
+                  class="w-full h-full object-cover transition-transform duration-500 ${isAvailable ? 'group-hover:scale-105' : 'grayscale'}"
+                  onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+                />
+                <!-- Placeholder elegante que indica exactamente la ruta para colocar la foto real -->
+                <div class="hidden absolute inset-0 bg-gradient-to-br from-gray-900 via-brand-slate to-gray-900 flex flex-col items-center justify-center p-4 text-center border-b border-gray-800">
+                  <div class="w-12 h-12 rounded-full bg-brand-red/15 text-brand-red flex items-center justify-center mb-2">
+                    <i class="fa-solid fa-camera text-xl"></i>
+                  </div>
+                  <span class="text-xs font-bold text-gray-300">${item.name}</span>
+                  <span class="text-[10px] font-mono text-brand-gold mt-1 bg-black/50 px-2 py-0.5 rounded">Ruta foto: ${item.img}</span>
+                </div>
+
+                <!-- Badge de Disponibilidad en Tiempo Real -->
+                <div class="absolute top-3 left-3">
+                  ${isAvailable
+                    ? `<span class="neon-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-black/80 text-brand-neon border border-brand-neon/60 backdrop-blur-sm">
+                        <span class="w-2 h-2 rounded-full bg-brand-neon"></span> DISPONIBLE
+                      </span>`
+                    : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-black/85 text-red-400 border border-red-500/50">
+                        <i class="fa-solid fa-ban"></i> AGOTADO
+                      </span>`
+                  }
+                </div>
+
+                <!-- Precio flotante -->
+                <div class="absolute bottom-3 right-3 bg-black/85 backdrop-blur-md px-3 py-1 rounded-xl border border-brand-gold/40">
+                  <span class="text-base font-extrabold text-brand-gold">$${item.price}</span>
+                  <span class="text-[10px] text-gray-300">MXN</span>
+                </div>
+              </div>
+
+              <!-- Información del corte / producto -->
+              <div class="p-4">
+                <h3 class="font-bold text-base sm:text-lg text-white leading-snug">${item.name}</h3>
+                <p class="text-xs text-gray-400 mt-1.5 leading-relaxed">${item.review}</p>
+              </div>
+            </div>
+
+            <!-- Controles de Queso (+$5) y Botón Agregar -->
+            <div class="px-4 pb-4 pt-1 space-y-2.5">
+              ${item.allowCheese ? `
+                <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-brand-carbon border border-gray-800 cursor-pointer hover:border-brand-gold/50 transition select-none">
+                  <span class="flex items-center gap-2 text-xs font-medium text-gray-200">
+                    <input type="checkbox" id="cheese-${item.id}" ${!isAvailable ? 'disabled' : ''} class="w-4 h-4 accent-brand-gold rounded" />
+                    <span>🧀 Agregar Queso fundido</span>
+                  </span>
+                  <span class="text-xs font-bold text-brand-gold">+$5</span>
+                </label>
+              ` : '<div class="h-1"></div>'}
+
+              <button 
+                onclick="addToCart('${item.id}')" 
+                ${!isAvailable ? 'disabled' : ''}
+                class="w-full py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition ${
+                  isAvailable
+                    ? 'bg-brand-red hover:bg-rose-500 text-white shadow-md shadow-brand-red/20 active:scale-[0.98]'
+                    : 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                }">
+                <i class="fa-solid ${isAvailable ? 'fa-plus' : 'fa-lock'}"></i>
+                <span>${isAvailable ? 'Agregar a mi orden' : 'No disponible por hoy'}</span>
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. LÓGICA DEL CARRITO Y MÉTODOS DE PAGO DEL CLIENTE
+    // =========================================================================
+    function addToCart(productId) {
+      const product = appState.menu.find(p => p.id === productId);
+      if (!product || !product.available) {
+        showToast('Este producto ya se agotó.', 'error');
+        return;
+      }
+
+      const cheeseCheckbox = document.getElementById(`cheese-${productId}`);
+      const withCheese = product.allowCheese && cheeseCheckbox ? cheeseCheckbox.checked : false;
+      const unitPrice = product.price + (withCheese ? 5 : 0);
+      const cartKey = `${product.id}_${withCheese ? 'queso' : 'normal'}`;
+
+      const existing = cart.find(c => c.key === cartKey);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          key: cartKey,
+          id: product.id,
+          name: product.name,
+          withCheese,
+          unitPrice,
+          qty: 1
+        });
+      }
+
+      if (cheeseCheckbox) cheeseCheckbox.checked = false;
+      renderCart();
+      showToast(`Agregado: ${product.name}${withCheese ? ' con Queso' : ''}`, 'success');
+    }
+
+    function updateCartQty(cartKey, delta) {
+      const idx = cart.findIndex(c => c.key === cartKey);
+      if (idx === -1) return;
+      cart[idx].qty += delta;
+      if (cart[idx].qty <= 0) {
+        cart.splice(idx, 1);
+      }
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      renderCart();
+    }
+
+    function validateCartAgainstStock() {
+      let removed = false;
+      cart = cart.filter(item => {
+        const menuProd = appState.menu.find(m => m.id === item.id);
+        if (!menuProd || !menuProd.available) {
+          removed = true;
+          return false;
+        }
+        return true;
+      });
+      if (removed) {
+        showToast('Se quitaron productos de tu carrito que acaban de agotarse.', 'error');
+        renderCart();
+      }
+    }
+
+    function getCartTotal() {
+      return cart.reduce((sum, item) => sum + (item.unitPrice * item.qty), 0);
+    }
+
+    function renderCart() {
+      const listEl = document.getElementById('cart-items-list');
+      const countEl = document.getElementById('cart-items-count');
+      const totalEl = document.getElementById('cart-total-display');
+      const fabCount = document.getElementById('fab-count');
+      const fabTotal = document.getElementById('fab-total');
+
+      const totalQty = cart.reduce((sum, i) => sum + i.qty, 0);
+      const totalAmount = getCartTotal();
+
+      countEl.textContent = `${totalQty} producto${totalQty === 1 ? '' : 's'} agregado${totalQty === 1 ? '' : 's'}`;
+      totalEl.innerHTML = `$${totalAmount.toFixed(2)} <span class="text-xs font-normal text-gray-400">MXN</span>`;
+      fabCount.textContent = totalQty;
+      fabTotal.textContent = `$${totalAmount.toFixed(2)} MXN`;
+
+      if (cart.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-8 text-gray-500 text-sm">
+            <i class="fa-solid fa-plate-wheat text-3xl mb-2 opacity-40 block"></i>
+            Aún no agregas tacos a tu orden.
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = cart.map(item => `
+          <div class="flex items-center justify-between gap-2 bg-brand-carbon p-2.5 rounded-xl border border-gray-800">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-white truncate">${item.name}</p>
+              <div class="flex items-center gap-2 mt-0.5">
+                ${item.withCheese ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-brand-gold/20 text-brand-gold font-semibold">+ Con Queso</span>' : ''}
+                <span class="text-[11px] text-gray-400">$${item.unitPrice} c/u</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="updateCartQty('${item.key}', -1)" class="w-7 h-7 rounded-lg bg-gray-800 hover:bg-gray-700 text-white font-bold text-xs">-</button>
+              <span class="w-5 text-center text-xs font-bold text-white">${item.qty}</span>
+              <button onclick="updateCartQty('${item.key}', 1)" class="w-7 h-7 rounded-lg bg-brand-red hover:bg-rose-500 text-white font-bold text-xs">+</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      updateChangePreview();
+    }
+
+    function selectPaymentMethod(method) {
+      selectedPayment = method;
+      ['efectivo', 'tarjeta', 'transferencia'].forEach(m => {
+        const btn = document.getElementById(`pay-btn-${m}`);
+        const detail = document.getElementById(`payment-details-${m}`);
+        if (m === method) {
+          btn.className = 'pay-method-btn p-2.5 rounded-xl border-2 border-brand-red bg-brand-red/15 text-white flex flex-col items-center gap-1 transition';
+          detail.classList.remove('hidden');
+        } else {
+          btn.className = 'pay-method-btn p-2.5 rounded-xl border border-gray-700 bg-brand-carbon text-gray-400 hover:text-white flex flex-col items-center gap-1 transition';
+          detail.classList.add('hidden');
+        }
+      });
+    }
+
+    function updateChangePreview() {
+      const total = getCartTotal();
+      const paidInput = parseFloat(document.getElementById('cash-paid-amount').value) || 0;
+      const change = paidInput > total ? paidInput - total : 0;
+      document.getElementById('cash-change-preview').textContent = `$${change.toFixed(2)} MXN`;
+    }
+
+    function copyClabe() {
+      const clabe = appState.config.clabe;
+      const tempInput = document.createElement('input');
+      tempInput.value = clabe;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('CLABE / Cuenta copiada al portapapeles', 'success');
+    }
+
+    function scrollToCart() {
+      document.getElementById('client-cart-panel').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // 6. ENVÍO DE PEDIDO Y SEGUIMIENTO EN VIVO DEL CLIENTE
+    // =========================================================================
+    function submitOrder() {
+      if (cart.length === 0) {
+        showToast('Agrega al menos un producto a tu orden.', 'error');
+        return;
+      }
+
+      const customerName = document.getElementById('customer-name').value.trim();
+      const address = document.getElementById('customer-address').value.trim();
+      const notes = document.getElementById('order-notes').value.trim();
+
+      if (!customerName || !address) {
+        showToast('Por favor ingresa tu nombre y dirección o mesa.', 'error');
+        return;
+      }
+
+      const total = getCartTotal();
+      let cashPaid = total;
+      let changeDue = 0;
+
+      if (selectedPayment === 'efectivo') {
+        const inputPaid = parseFloat(document.getElementById('cash-paid-amount').value);
+        if (inputPaid && inputPaid < total) {
+          showToast('El monto con el que pagas es menor al total de tu orden.', 'error');
+          return;
+        }
+        cashPaid = inputPaid || total;
+        changeDue = cashPaid - total;
+      }
+
+      const folioNum = 101 + appState.orders.length;
+      const newOrder = {
+        id: `TM-${folioNum}`,
+        customerName,
+        address,
+        notes,
+        items: JSON.parse(JSON.stringify(cart)),
+        total,
+        paymentMethod: selectedPayment,
+        cashPaid,
+        changeDue,
+        paymentVerified: selectedPayment !== 'transferencia', // Transferencia espera captura
+        status: selectedPayment === 'transferencia' ? 'Esperando captura de transferencia' : 'En preparación',
+        etaMinutes: null, // El admin lo asigna según distancia
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      appState.orders.unshift(newOrder);
+      currentClientOrderId = newOrder.id;
+      saveState(false);
+
+      // Limpiar carrito
+      cart = [];
+      document.getElementById('order-notes').value = '';
+      document.getElementById('cash-paid-amount').value = '';
+      renderCart();
+
+      // Mostrar modal de confirmación y banner superior
+      openOrderStatusModal(newOrder.id);
+      showToast(`¡Pedido ${newOrder.id} enviado a la taquería!`, 'success');
+    }
+
+    function openOrderStatusModal(orderId = currentClientOrderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      document.getElementById('modal-order-folio').textContent = `Folio ${order.id} • ${order.customerName}`;
+      
+      const etaEl = document.getElementById('modal-order-eta');
+      const descEl = document.getElementById('modal-order-status-desc');
+
+      if (order.etaMinutes) {
+        etaEl.textContent = `${order.etaMinutes} MINUTOS`;
+        descEl.textContent = `Estado actual: ${order.status} • Entrega en: ${order.address}`;
+      } else {
+        etaEl.textContent = 'CALCULANDO...';
+        descEl.textContent = 'El taquero está revisando tu ubicación para asignar el tiempo exacto de llegada.';
+      }
+
+      // Mostrar caja de transferencia si aplica
+      const transferBox = document.getElementById('modal-transfer-box');
+      if (order.paymentMethod === 'transferencia') {
+        transferBox.classList.remove('hidden');
+        document.getElementById('modal-clabe-text').textContent = appState.config.clabe;
+        const cleanPhone = appState.config.whatsapp.replace(/\D/g, '');
+        const itemsText = order.items.map(i => `${i.qty}x ${i.name}${i.withCheese ? ' (c/queso)' : ''}`).join(', ');
+        const waMsg = encodeURIComponent(`¡Hola TACONMADRE! Envío mi comprobante de transferencia para el pedido *${order.id}* a nombre de *${order.customerName}* por un total de *$${order.total} MXN* (${itemsText}).`);
+        document.getElementById('modal-whatsapp-link').href = `https://wa.me/52${cleanPhone}?text=${waMsg}`;
+      } else {
+        transferBox.classList.add('hidden');
+      }
+
+      document.getElementById('modal-order-summary').innerHTML = order.items.map(i => `
+        <div class="flex justify-between">
+          <span>${i.qty}x ${i.name} ${i.withCheese ? '(+Queso)' : ''}</span>
+          <span class="font-bold">$${i.unitPrice * i.qty}</span>
+        </div>
+      `).join('') + `
+        <div class="border-t border-gray-800 pt-1.5 mt-1.5 flex justify-between font-bold text-white">
+          <span>Total (${order.paymentMethod.toUpperCase()}):</span>
+          <span>$${order.total} MXN</span>
+        </div>
+      `;
+
+      document.getElementById('order-modal').classList.remove('hidden');
+    }
+
+    function closeOrderModal() {
+      document.getElementById('order-modal').classList.add('hidden');
+    }
+
+    function renderActiveOrderBanner() {
+      const banner = document.getElementById('active-order-banner');
+      const order = appState.orders.find(o => o.id === currentClientOrderId) || appState.orders[0];
+      if (!order) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.classList.remove('hidden');
+      document.getElementById('banner-order-folio').textContent = `PEDIDO ${order.id}`;
+      document.getElementById('banner-order-status').textContent = `• ${order.status}`;
+      document.getElementById('banner-order-title').textContent = `${order.customerName} (${order.address})`;
+      document.getElementById('banner-order-subtitle').textContent = order.paymentMethod === 'transferencia' && !order.paymentVerified
+        ? '⚠️ Pendiente: Envía captura de transferencia por WhatsApp para dar salida.'
+        : 'Tu orden está activa en la pantalla de la taquería.';
+      document.getElementById('banner-order-eta').textContent = order.etaMinutes ? `${order.etaMinutes} MIN` : 'En revisión...';
+    }
+
+    // =========================================================================
+    // 7. PANEL ADMINISTRADOR (TABLET): PEDIDOS, INVENTARIO, QR Y CONTABILIDAD
+    // =========================================================================
+    function renderAdminOrders() {
+      const container = document.getElementById('admin-orders-list');
+      const activeCount = appState.orders.filter(o => o.status !== 'Entregado').length;
+      const badge = document.getElementById('admin-pending-badge');
+      badge.textContent = activeCount;
+      badge.classList.toggle('hidden', activeCount === 0);
+
+      if (appState.orders.length === 0) {
+        container.innerHTML = `<div class="col-span-full bg-brand-slate p-8 rounded-2xl border border-gray-800 text-center text-gray-400">No hay pedidos registrados aún.</div>`;
+        return;
+      }
+
+      container.innerHTML = appState.orders.map(order => {
+        const isTransferPending = order.paymentMethod === 'transferencia' && !order.paymentVerified;
+        return `
+          <div class="bg-brand-slate rounded-2xl border ${isTransferPending ? 'border-sky-500/70' : 'border-gray-800'} p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-lg">
+            <div>
+              <!-- Cabecera comanda -->
+              <div class="flex items-start justify-between gap-2 border-b border-gray-800 pb-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-md bg-brand-red text-white font-extrabold text-xs">${order.id}</span>
+                    <span class="text-xs text-gray-400">${order.createdAt}</span>
+                    <span class="px-2 py-0.5 rounded text-[11px] font-bold ${
+                      order.status === 'Entregado' ? 'bg-green-500/20 text-brand-neon' : 'bg-amber-500/20 text-brand-gold'
+                    }">${order.status}</span>
+                  </div>
+                  <h4 class="font-bold text-base text-white mt-1">${order.customerName}</h4>
+                  <p class="text-xs text-gray-400"><i class="fa-solid fa-location-dot text-brand-red mr-1"></i>${order.address}</p>
+                </div>
+                <div class="text-right">
+                  <span class="text-lg font-extrabold text-white">$${order.total}</span>
+                  <span class="block text-[11px] uppercase font-bold ${
+                    order.paymentMethod === 'efectivo' ? 'text-brand-neon' : order.paymentMethod === 'transferencia' ? 'text-sky-400' : 'text-brand-gold'
+                  }">${order.paymentMethod}</span>
+                </div>
+              </div>
+
+              <!-- Detalle de tacos -->
+              <ul class="my-3 space-y-1 text-xs text-gray-200 bg-brand-carbon p-3 rounded-xl border border-gray-800">
+                ${order.items.map(i => `
+                  <li class="flex justify-between">
+                    <span><strong>${i.qty}x</strong> ${i.name} ${i.withCheese ? '<span class="text-brand-gold font-semibold">[+Queso]</span>' : ''}</span>
+                    <span class="text-gray-400">$${i.unitPrice * i.qty}</span>
+                  </li>
+                `).join('')}
+                ${order.notes ? `<li class="pt-1.5 mt-1.5 border-t border-gray-800 text-amber-300"><i class="fa-solid fa-comment-dots mr-1"></i>Nota: "${order.notes}"</li>` : ''}
+              </ul>
+
+              <!-- Info de Cambio o Validación de Transferencia -->
+              ${order.paymentMethod === 'efectivo' ? `
+                <div class="flex items-center justify-between text-xs bg-green-950/30 border border-green-500/30 px-3 py-2 rounded-xl mb-3">
+                  <span class="text-gray-300">Paga con: <strong>$${order.cashPaid}</strong></span>
+                  <span class="text-brand-neon font-extrabold">Llevar cambio: $${order.changeDue} MXN</span>
+                </div>
+              ` : ''}
+
+              ${isTransferPending ? `
+                <div class="p-3 rounded-xl bg-sky-950/50 border border-sky-500/50 mb-3 flex items-center justify-between gap-2">
+                  <span class="text-xs text-sky-200"><i class="fa-brands fa-whatsapp text-brand-neon mr-1"></i>Esperando captura de transferencia</span>
+                  <button onclick="verifyTransfer('${order.id}')" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-black font-extrabold text-xs shrink-0">
+                    Confirmar Captura
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- Control de Tiempo de Llegada (ETA según distancia) y Estado -->
+            <div class="border-t border-gray-800 pt-3 space-y-2.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-gray-400 font-semibold">Tiempo aprox. de llegada:</span>
+                <span class="font-extrabold text-brand-neon">${order.etaMinutes ? order.etaMinutes + ' min asignados' : 'Sin asignar'}</span>
+              </div>
+              <div class="grid grid-cols-5 gap-1.5">
+                ${[15, 25, 35, 45, 60].map(mins => `
+                  <button onclick="setOrderEta('${order.id}', ${mins})" class="py-1.5 rounded-lg text-xs font-bold border transition ${
+                    order.etaMinutes === mins
+                      ? 'bg-brand-gold text-black border-brand-gold'
+                      : 'bg-brand-carbon text-gray-300 border-gray-700 hover:border-brand-gold'
+                  }">${mins}m</button>
+                `).join('')}
+              </div>
+
+              <div class="flex gap-2 pt-1">
+                <button onclick="updateOrderStatus('${order.id}', 'En camino')" class="flex-1 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-xs border border-gray-700">
+                  <i class="fa-solid fa-motorcycle mr-1"></i> En Camino
+                </button>
+                <button onclick="updateOrderStatus('${order.id}', 'Entregado')" class="flex-1 py-2 rounded-xl bg-brand-neon/20 hover:bg-brand-neon/30 text-brand-neon font-bold text-xs border border-brand-neon/40">
+                  <i class="fa-solid fa-check-double mr-1"></i> Entregado
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setOrderEta(orderId, minutes) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.etaMinutes = minutes;
+      if (order.status === 'Esperando captura de transferencia' && !order.paymentVerified) {
+        // Mantiene alerta si no ha verificado transferencia
+      } else if (order.status !== 'Entregado') {
+        order.status = 'En preparación';
+      }
+      saveState(false);
+      showToast(`Tiempo estimado de ${orderId} actualizado a ${minutes} min`, 'success');
+    }
+
+    function verifyTransfer(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.paymentVerified = true;
+      order.status = 'En preparación';
+      saveState(false);
+      showToast(`Transferencia de ${orderId} verificada. ¡Sale pedido!`, 'success');
+    }
+
+    function updateOrderStatus(orderId, newStatus) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.status = newStatus;
+      saveState(false);
+      showToast(`Pedido ${orderId} marcado como: ${newStatus}`, 'info');
+    }
+
+    // =========================================================================
+    // 8. CONTROL DE INVENTARIO EN TABLET (ENCENDER / APAGAR CARNES Y REFRESCOS)
+    // =========================================================================
+    function renderAdminInventory() {
+      const grid = document.getElementById('admin-inventory-grid');
+      document.getElementById('admin-menu-version').textContent = appState.menuVersion;
+
+      grid.innerHTML = appState.menu.map(item => `
+        <div class="bg-brand-slate p-4 rounded-2xl border ${item.available ? 'border-gray-800' : 'border-red-900/60 bg-red-950/10'} flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <span class="text-[10px] uppercase tracking-wider font-bold text-gray-400">${item.category}</span>
+            <h4 class="font-bold text-sm text-white truncate">${item.name}</h4>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-xs font-extrabold text-brand-gold">$${item.price} MXN</span>
+              <span class="text-[10px] text-gray-500 font-mono truncate">${item.img}</span>
+            </div>
+          </div>
+
+          <button 
+            onclick="toggleItemAvailability('${item.id}')"
+            class="px-3.5 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wide shrink-0 transition flex items-center gap-1.5 ${
+              item.available
+                ? 'bg-brand-neon text-black shadow-md shadow-green-500/20'
+                : 'bg-gray-800 text-red-400 border border-red-500/40'
+            }">
+            <i class="fa-solid ${item.available ? 'fa-check-circle' : 'fa-circle-xmark'}"></i>
+            <span>${item.available ? 'Hay' : 'Agotado'}</span>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function toggleItemAvailability(itemId) {
+      const item = appState.menu.find(m => m.id === itemId);
+      if (!item) return;
+      item.available = !item.available;
+      saveState(true); // Incrementa versión del menú y actualiza QR
+      regenerateQR(false);
+      showToast(`${item.name}: ${item.available ? 'DISPONIBLE' : 'AGOTADO'} (Menú QR actualizado)`, item.available ? 'success' : 'info');
+    }
+
+    function setAllStock(status) {
+      appState.menu.forEach(m => m.available = status);
+      saveState(true);
+      regenerateQR(false);
+      showToast('Todo el menú ha sido marcado como disponible.', 'success');
+    }
+
+    // =========================================================================
+    // 9. CÓDIGO QR DINÁMICO Y CONFIGURACIÓN BANCARIA
+    // =========================================================================
+    function regenerateQR(notify = false) {
+      const container = document.getElementById('qrcode-container');
+      if (!container) return;
+
+      const availableCount = appState.menu.filter(m => m.available).length;
+      const baseUrl = window.location.href.split('?')[0];
+      const dynamicUrl = `${baseUrl}?menu_v=${appState.menuVersion}&items=${availableCount}`;
+
+      document.getElementById('qr-version-label').textContent = appState.menuVersion;
+      document.getElementById('qr-url-preview').textContent = dynamicUrl;
+
+      container.innerHTML = '';
+      try {
+        qrInstance = new QRCode(container, {
+          text: dynamicUrl,
+          width: 200,
+          height: 200,
+          colorDark: '#0F1115',
+          colorLight: '#FFFFFF',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      } catch (e) {
+        container.innerHTML = `<p class="text-xs text-black p-4">QR listo para: ${dynamicUrl}</p>`;
+      }
+
+      if (notify) {
+        saveState(true);
+        showToast(`Código QR sincronizado con versión #${appState.menuVersion}`, 'success');
+      }
+    }
+
+    function renderBusinessConfig() {
+      document.getElementById('admin-cfg-bank').value = appState.config.bankName;
+      document.getElementById('admin-cfg-clabe').value = appState.config.clabe;
+      document.getElementById('admin-cfg-whatsapp').value = appState.config.whatsapp;
+
+      // Actualizar vista cliente también
+      document.getElementById('client-bank-name').textContent = appState.config.bankName;
+      document.getElementById('client-bank-clabe').textContent = appState.config.clabe;
+      document.getElementById('client-whatsapp-num').textContent = appState.config.whatsapp;
+    }
+
+    function saveBusinessConfig() {
+      appState.config.bankName = document.getElementById('admin-cfg-bank').value.trim() || 'BBVA - TACONMADRE';
+      appState.config.clabe = document.getElementById('admin-cfg-clabe').value.trim() || '012180015489234567';
+      appState.config.whatsapp = document.getElementById('admin-cfg-whatsapp').value.trim() || '5512345678';
+      saveState(false);
+      showToast('Datos de cuenta y WhatsApp guardados correctamente.', 'success');
+    }
+
+    // =========================================================================
+    // 10. CONTABILIDAD DE CAJA, GANANCIAS Y CAMBIOS ENTREGADOS
+    // =========================================================================
+    function renderAccounting() {
+      let totalSales = 0;
+      let cashSales = 0;
+      let transferSales = 0;
+      let cardSales = 0;
+      let totalChangeGiven = 0;
+
+      appState.orders.forEach(o => {
+        totalSales += o.total;
+        if (o.paymentMethod === 'efectivo') {
+          cashSales += o.total;
+          totalChangeGiven += (o.changeDue || 0);
+        } else if (o.paymentMethod === 'transferencia') {
+          transferSales += o.total;
+        } else if (o.paymentMethod === 'tarjeta') {
+          cardSales += o.total;
+        }
+      });
+
+      const initialCash = Number(appState.config.initialCash) || 0;
+      // Efectivo físico en caja = Fondo inicial + Ventas en efectivo (o bien: Fondo inicial + Billetes recibidos - Cambios entregados)
+      const totalBillsReceived = appState.orders
+        .filter(o => o.paymentMethod === 'efectivo')
+        .reduce((sum, o) => sum + (o.cashPaid || o.total), 0);
+      const netDrawer = initialCash + totalBillsReceived - totalChangeGiven;
+
+      document.getElementById('kpi-total-sales').textContent = `$${totalSales.toFixed(2)}`;
+      document.getElementById('kpi-orders-count').textContent = `${appState.orders.length} pedidos en este turno`;
+      document.getElementById('kpi-cash-sales').textContent = `$${cashSales.toFixed(2)}`;
+      document.getElementById('kpi-transfer-sales').textContent = `$${transferSales.toFixed(2)}`;
+      document.getElementById('kpi-card-sales').textContent = `$${cardSales.toFixed(2)}`;
+      document.getElementById('kpi-total-change').textContent = `$${totalChangeGiven.toFixed(2)}`;
+      document.getElementById('kpi-net-drawer').textContent = `$${netDrawer.toFixed(2)}`;
+      document.getElementById('admin-initial-cash').value = initialCash;
+
+      const tbody = document.getElementById('accounting-table-body');
+      tbody.innerHTML = appState.orders.map(o => `
+        <tr class="hover:bg-brand-carbon/50">
+          <td class="py-2.5 px-2 font-bold text-white">${o.id}</td>
+          <td class="py-2.5 px-2 text-gray-300">${o.customerName}</td>
+          <td class="py-2.5 px-2 uppercase font-semibold ${
+            o.paymentMethod === 'efectivo' ? 'text-brand-neon' : o.paymentMethod === 'transferencia' ? 'text-sky-400' : 'text-brand-gold'
+          }">${o.paymentMethod}</td>
+          <td class="py-2.5 px-2 font-bold text-white">$${o.total.toFixed(2)}</td>
+          <td class="py-2.5 px-2 text-gray-400">${o.paymentMethod === 'efectivo' ? '$' + o.cashPaid.toFixed(2) : '-'}</td>
+          <td class="py-2.5 px-2 font-bold ${o.changeDue > 0 ? 'text-brand-gold' : 'text-gray-500'}">
+            ${o.paymentMethod === 'efectivo' ? '$' + o.changeDue.toFixed(2) : '$0.00'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function updateInitialCash() {
+      const val = parseFloat(document.getElementById('admin-initial-cash').value);
+      appState.config.initialCash = isNaN(val) ? 0 : val;
+      saveState(false);
+      showToast('Fondo inicial de caja actualizado.', 'success');
+    }
+
+    function resetShiftData() {
+      appState.orders = [];
+      saveState(false);
+      showToast('Historial de pedidos del turno reiniciado.', 'info');
+    }
+
+    // =========================================================================
+    // 11. UTILIDADES (NOTIFICACIONES TOAST Y RENDER GENERAL)
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-brand-slate border-brand-neon text-white',
+        error: 'bg-brand-slate border-brand-red text-white',
+        info: 'bg-brand-slate border-brand-gold text-white'
+      };
+      const icons = {
+        success: 'fa-circle-check text-brand-neon',
+        error: 'fa-circle-exclamation text-brand-red',
+        info: 'fa-bell text-brand-gold'
+      };
+
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border-l-4 shadow-2xl text-xs font-semibold transition-all duration-300 ${colors[type]}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type]} text-base"></i><span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function renderAll() {
+      renderClientMenu();
+      renderCart();
+      renderActiveOrderBanner();
+      renderBusinessConfig();
+      renderAdminOrders();
+      renderAdminInventory();
+      renderAccounting();
+    }
+
+    // Inicialización al cargar la página
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
