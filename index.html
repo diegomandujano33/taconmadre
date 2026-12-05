@@ -53,6 +53,48 @@
     .neon-badge {
       animation: pulseNeon 2.5s infinite;
     }
+
+    /* Estilos 3D Flip Card + Zoom exclusivos para el contenedor de la imagen */
+    .img-flip-scene {
+      perspective: 1000px;
+      cursor: pointer;
+    }
+    .img-flip-card {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .img-flip-scene:hover .img-flip-card:not(.is-flipped) {
+      transform: scale(1.05);
+    }
+    .img-flip-card.is-flipped {
+      transform: rotateY(180deg) scale(1.06);
+      z-index: 20;
+    }
+    .img-flip-face {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+    }
+    .img-flip-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Animación tipo foto de perfil de WhatsApp al ampliar foto de los dueños */
+    @keyframes waAvatarZoomIn {
+      0% { opacity: 0; transform: scale(0.72); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .wa-photo-zoom {
+      animation: waAvatarZoomIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
     @media print {
       body * { visibility: hidden; }
       #qr-print-area, #qr-print-area * { visibility: visible; }
@@ -75,11 +117,27 @@
   <!-- BARRA SUPERIOR DE NAVEGACIÓN / CAMBIO DE ROL (CLIENTE VS TABLET ADMIN) -->
   <header class="sticky top-0 z-40 bg-brand-slate/95 backdrop-blur-md border-b border-gray-800 shadow-lg">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
-      <!-- Marca TACONMADRE -->
+      <!-- Marca TACONMADRE con foto de los dueños ampliable tipo WhatsApp -->
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-brand-red to-brand-redDark flex items-center justify-center shadow-md shadow-brand-red/30 border border-red-400/30">
-          <i class="fa-solid fa-fire-flame-curved text-white text-xl"></i>
-        </div>
+        <button 
+          type="button" 
+          onclick="openOwnersPhotoModal()" 
+          title="Ver foto de los dueños de TACONMADRE"
+          class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-brand-red to-brand-redDark flex items-center justify-center shadow-md shadow-brand-red/30 border-2 border-brand-gold/80 overflow-hidden group cursor-pointer transition-transform duration-200 hover:scale-105 active:scale-95 shrink-0"
+        >
+          <img 
+            src="img/duenos.jpg" 
+            alt="Dueños de TACONMADRE" 
+            class="w-full h-full object-cover"
+            onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+          />
+          <span class="hidden w-full h-full flex items-center justify-center">
+            <i class="fa-solid fa-fire-flame-curved text-white text-xl"></i>
+          </span>
+          <span class="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+            <i class="fa-solid fa-magnifying-glass-plus text-white text-xs"></i>
+          </span>
+        </button>
         <div>
           <div class="flex items-center gap-2">
             <h1 class="font-display text-3xl sm:text-4xl tracking-wider text-brand-red leading-none drop-shadow">TACONMADRE</h1>
@@ -207,6 +265,10 @@
           <div>
             <label class="block text-xs font-semibold text-gray-300 mb-1">Tu Nombre *</label>
             <input type="text" id="customer-name" placeholder="Ej. Carlos Mendoza" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-red" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 mb-1">Teléfono de contacto (para el repartidor) *</label>
+            <input type="tel" id="customer-phone" inputmode="tel" placeholder="Ej. 5512345678" class="w-full bg-brand-carbon border border-gray-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-red" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-gray-300 mb-1">Dirección de entrega o Mesa *</label>
@@ -387,16 +449,29 @@
         <p class="text-xs text-gray-400 mb-4">Menú en vivo • Actualización #<span id="qr-version-label">1</span></p>
         
         <div class="bg-white p-4 rounded-2xl shadow-xl border-4 border-brand-gold mb-4">
-          <div id="qrcode-container"></div>
+          <div id="qrcode-container" class="flex items-center justify-center min-w-[220px] min-h-[220px]"></div>
         </div>
 
-        <p class="text-[11px] text-gray-400 max-w-xs mb-4 break-all" id="qr-url-preview"></p>
+        <!-- Campo editable de URL pública de GitHub Pages -->
+        <div class="w-full max-w-md mb-4 text-left">
+          <label class="block text-[11px] font-bold text-gray-300 mb-1">Enlace público de destino (GitHub Pages):</label>
+          <div class="flex gap-2">
+            <input type="url" id="admin-qr-base-url" value="https://diegomandujano33.github.io/taconmadre/" oninput="regenerateQR(false)" class="flex-1 bg-brand-carbon border border-gray-700 rounded-xl px-3 py-2 text-xs font-mono text-brand-neon focus:border-brand-gold focus:outline-none" />
+            <button type="button" onclick="resetQrUrlDefault()" title="Restaurar enlace de GitHub" class="px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold border border-gray-700">
+              <i class="fa-solid fa-house"></i>
+            </button>
+          </div>
+          <p class="text-[11px] text-gray-400 mt-1.5 break-all" id="qr-url-preview"></p>
+        </div>
 
-        <div class="flex flex-wrap justify-center gap-3 w-full">
-          <button onclick="regenerateQR(true)" class="px-4 py-2.5 rounded-xl bg-brand-gold text-black font-bold text-xs flex items-center gap-2 hover:bg-amber-400 transition">
-            <i class="fa-solid fa-rotate"></i> Actualizar QR con Menú Actual
+        <div class="flex flex-wrap justify-center gap-2.5 w-full">
+          <button onclick="regenerateQR(true)" class="px-3.5 py-2.5 rounded-xl bg-brand-gold text-black font-bold text-xs flex items-center gap-2 hover:bg-amber-400 transition">
+            <i class="fa-solid fa-rotate"></i> Actualizar QR
           </button>
-          <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs border border-gray-700 flex items-center gap-2 hover:bg-gray-700 transition">
+          <button onclick="downloadQRImage()" class="px-3.5 py-2.5 rounded-xl bg-brand-neon text-black font-bold text-xs flex items-center gap-2 hover:bg-green-400 transition">
+            <i class="fa-solid fa-download"></i> Descargar PNG
+          </button>
+          <button onclick="window.print()" class="px-3.5 py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs border border-gray-700 flex items-center gap-2 hover:bg-gray-700 transition">
             <i class="fa-solid fa-print"></i> Imprimir QR
           </button>
         </div>
@@ -570,43 +645,86 @@
   </div>
 
   <!-- ===================================================================== -->
+  <!-- VISOR MODAL TIPO WHATSAPP PARA FOTO DE LOS DUEÑOS DE TACONMADRE       -->
+  <!-- ===================================================================== -->
+  <div id="owners-photo-modal" onclick="closeOwnersPhotoModal(event)" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4 select-none">
+    <!-- Barra superior del visor estilo WhatsApp -->
+    <div class="w-full max-w-md flex items-center justify-between px-2 py-3 text-white">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full overflow-hidden border border-brand-gold/70 bg-gradient-to-br from-brand-red to-brand-redDark flex items-center justify-center shrink-0">
+          <img src="img/duenos.jpg" alt="Miniatura dueños" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
+          <i class="hidden fa-solid fa-fire-flame-curved text-white text-sm"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-sm sm:text-base tracking-wide text-white leading-tight">TACONMADRE • Fundadores</h3>
+          <p class="text-[11px] text-gray-400">Anfitriones de la casa</p>
+        </div>
+      </div>
+      <button type="button" onclick="closeOwnersPhotoModal()" aria-label="Cerrar visor" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+    </div>
+
+    <!-- Contenedor cuadrado ampliado de la foto -->
+    <div onclick="event.stopPropagation()" class="wa-photo-zoom relative w-full max-w-md aspect-square rounded-2xl overflow-hidden bg-brand-slate border-2 border-gray-800 shadow-2xl flex items-center justify-center">
+      <img 
+        src="img/duenos.jpg" 
+        alt="Fundadores de TACONMADRE" 
+        class="w-full h-full object-cover"
+        onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+      />
+      <!-- Respaldo visual por si aún no subes img/duenos.jpg -->
+      <div class="hidden w-full h-full bg-gradient-to-br from-brand-slate via-gray-900 to-brand-carbon flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-24 h-24 rounded-full bg-gradient-to-br from-brand-red to-brand-redDark flex items-center justify-center shadow-lg shadow-brand-red/30 border-2 border-brand-gold mb-4">
+          <i class="fa-solid fa-fire-flame-curved text-white text-4xl"></i>
+        </div>
+        <h4 class="font-display text-3xl text-white tracking-wider">TACONMADRE</h4>
+        <p class="text-xs text-gray-400 mt-1">Coloca aquí la foto real de los dueños en tu carpeta:</p>
+        <span class="mt-2 px-3 py-1 rounded-lg bg-black/70 border border-brand-gold/40 font-mono text-xs text-brand-gold">img/duenos.jpg</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
   <!-- JAVASCRIPT: LÓGICA DE DATOS, SINCRONIZACIÓN, QR Y CONTABILIDAD        -->
   <!-- ===================================================================== -->
   <script>
     // =========================================================================
-    // 1. CATÁLOGO BASE CON RUTAS DE IMÁGENES REALES Y RESEÑAS DE TACONMADRE
+    // 1. CATÁLOGO BASE CON IMÁGENES FRENTE/REVERSO Y RESEÑAS DE TACONMADRE
     // =========================================================================
     const DEFAULT_MENU = [
       // TACOS ($35 base, Aguja $50, Bistec $40 | Todos con opción +$5 con queso)
-      { id: 'suadero', name: 'Taco de Suadero', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/suadero.jpg', review: 'Suave corte confitado al estilo tradicional, jugoso y dorado en su punto.' },
-      { id: 'barriga', name: 'Taco de Barriga', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/barriga.jpg', review: 'Corte con el balance perfecto de sabor y textura suave al comal.' },
-      { id: 'arrachera', name: 'Taco de Arrachera', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/arrachera.jpg', review: 'Marinada especial de la casa, tierna y asada al carbón.' },
-      { id: 'bistec', name: 'Taco de Bistec', category: 'tacos', price: 40, allowCheese: true, available: true, img: 'img/bistec.jpg', review: 'Carne magra de res picada al momento con toque de sal de grano.' },
-      { id: 'aguja', name: 'Taco de Aguja', category: 'tacos', price: 50, allowCheese: true, available: true, img: 'img/aguja.jpg', review: 'Corte norteño jugoso con marmoleo intenso y sabor inigualable.' },
-      { id: 'pollo', name: 'Taco de Pollo', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/pollo.jpg', review: 'Pechuga sazonada a la plancha, ligera y llena de sabor.' },
-      { id: 'chistorra', name: 'Taco de Chistorra', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/chistorra.jpg', review: 'Embutido artesanal doradito por fuera y jugoso por dentro.' },
-      { id: 'chorizo_verde', name: 'Taco de Chorizo Verde', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/chorizo-verde.jpg', review: 'Receta estilo Toluca con hierbas frescas y un toque especiado.' },
-      { id: 'chorizo_argentino', name: 'Taco de Chorizo Argentino', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/chorizo-argentino.jpg', review: 'Corte grueso a la parrilla con especias tradicionales.' },
-      { id: 'machito', name: 'Taco de Machito', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/machito.jpg', review: 'Especialidad tradicional bien doradita para los verdaderos conocedores.' },
-      { id: 'jabali', name: 'Taco de Jabalí', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/jabali.jpg', review: 'Carne exótica de sabor intenso y textura firme, única en la zona.' },
-      { id: 'costilla', name: 'Taco de Costilla', category: 'tacos', price: 35, allowCheese: true, available: true, img: 'img/costilla.jpg', review: 'Carne deshuesada jugosa directo del hueso al comal.' },
+      { id: 'suadero', name: 'Taco de Suadero', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/suadero-frente.jpg', imgBack: 'img/suadero-reverso.jpg', review: 'Suave corte confitado al estilo tradicional, jugoso y dorado en su punto.' },
+      { id: 'barriga', name: 'Taco de Barriga', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/barriga-frente.jpg', imgBack: 'img/barriga-reverso.jpg', review: 'Corte con el balance perfecto de sabor y textura suave al comal.' },
+      { id: 'arrachera', name: 'Taco de Arrachera', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/arrachera-frente.jpg', imgBack: 'img/arrachera-reverso.jpg', review: 'Marinada especial de la casa, tierna y asada al carbón.' },
+      { id: 'bistec', name: 'Taco de Bistec', category: 'tacos', price: 40, allowCheese: true, available: true, imgFront: 'img/bistec-frente.jpg', imgBack: 'img/bistec-reverso.jpg', review: 'Carne magra de res picada al momento con toque de sal de grano.' },
+      { id: 'aguja', name: 'Taco de Aguja', category: 'tacos', price: 50, allowCheese: true, available: true, imgFront: 'img/aguja-frente.jpg', imgBack: 'img/aguja-reverso.jpg', review: 'Corte norteño jugoso con marmoleo intenso y sabor inigualable.' },
+      { id: 'pollo', name: 'Taco de Pollo', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/pollo-frente.jpg', imgBack: 'img/pollo-reverso.jpg', review: 'Pechuga sazonada a la plancha, ligera y llena de sabor.' },
+      { id: 'chistorra', name: 'Taco de Chistorra', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/chistorra-frente.jpg', imgBack: 'img/chistorra-reverso.jpg', review: 'Embutido artesanal doradito por fuera y jugoso por dentro.' },
+      { id: 'chorizo_verde', name: 'Taco de Chorizo Verde', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/chorizo-verde-frente.jpg', imgBack: 'img/chorizo-verde-reverso.jpg', review: 'Receta estilo Toluca con hierbas frescas y un toque especiado.' },
+      { id: 'chorizo_argentino', name: 'Taco de Chorizo Argentino', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/chorizo-argentino-frente.jpg', imgBack: 'img/chorizo-argentino-reverso.jpg', review: 'Corte grueso a la parrilla con especias tradicionales.' },
+      { id: 'machito', name: 'Taco de Machito', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/machito-frente.jpg', imgBack: 'img/machito-reverso.jpg', review: 'Especialidad tradicional bien doradita para los verdaderos conocedores.' },
+      { id: 'jabali', name: 'Taco de Jabalí', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/jabali-frente.jpg', imgBack: 'img/jabali-reverso.jpg', review: 'Carne exótica de sabor intenso y textura firme, única en la zona.' },
+      { id: 'costilla', name: 'Taco de Costilla', category: 'tacos', price: 35, allowCheese: true, available: true, imgFront: 'img/costilla-frente.jpg', imgBack: 'img/costilla-reverso.jpg', review: 'Carne deshuesada jugosa directo del hueso al comal.' },
 
       // ANTOJITOS / COMPLEMENTOS
-      { id: 'frijoles', name: 'Vaso de Frijoles tipo Charro', category: 'antojitos', price: 20, allowCheese: true, available: true, img: 'img/frijoles-charros.jpg', review: 'Caldositos, preparados con tocino, salchicha, cilantro y un toque de chile.' },
+      { id: 'frijoles', name: 'Vaso de Frijoles tipo Charro', category: 'antojitos', price: 20, allowCheese: true, available: true, imgFront: 'img/frijoles-charros-frente.jpg', imgBack: 'img/frijoles-charros-reverso.jpg', review: 'Caldositos, preparados con tocino, salchicha, cilantro y un toque de chile.' },
 
       // REFRESCOS
-      { id: 'boing_mango', name: 'Boing de Mango', category: 'refrescos', price: 25, allowCheese: false, available: true, img: 'img/boing-mango.jpg', review: 'Néctar clásico de mango bien frío, el compañero ideal.' },
-      { id: 'coca_vidrio', name: 'Coca-Cola de Vidrio', category: 'refrescos', price: 25, allowCheese: false, available: true, img: 'img/coca-vidrio.jpg', review: 'La clásica bien helada en botella de vidrio, indispensable para el taco.' },
+      { id: 'boing_mango', name: 'Boing de Mango', category: 'refrescos', price: 25, allowCheese: false, available: true, imgFront: 'img/boing-mango-frente.jpg', imgBack: 'img/boing-mango-reverso.jpg', review: 'Néctar clásico de mango bien frío, el compañero ideal.' },
+      { id: 'coca_vidrio', name: 'Coca-Cola de Vidrio', category: 'refrescos', price: 25, allowCheese: false, available: true, imgFront: 'img/coca-vidrio-frente.jpg', imgBack: 'img/coca-vidrio-reverso.jpg', review: 'La clásica bien helada en botella de vidrio, indispensable para el taco.' },
 
       // DULCES
-      { id: 'bolsita_dulces', name: 'Bolsita de Dulces', category: 'dulces', price: 10, allowCheese: false, available: true, img: 'img/bolsita-dulces.jpg', review: 'Surtido de dulces tradicionales mexicanos para cerrar con broche de oro.' }
+      { id: 'bolsita_dulces', name: 'Bolsita de Dulces', category: 'dulces', price: 10, allowCheese: false, available: true, imgFront: 'img/bolsita-dulces-frente.jpg', imgBack: 'img/bolsita-dulces-reverso.jpg', review: 'Surtido de dulces tradicionales mexicanos para cerrar con broche de oro.' }
     ];
 
-    const STORAGE_KEY = 'taconmadre_app_state_v1';
+    const STORAGE_KEY = 'taconmadre_app_state_v2';
+    const DEFAULT_PUBLIC_URL = 'https://diegomandujano33.github.io/taconmadre/';
 
     // Estado global de la aplicación
     let appState = {
       menuVersion: 1,
+      publicUrl: DEFAULT_PUBLIC_URL,
       menu: JSON.parse(JSON.stringify(DEFAULT_MENU)),
       config: {
         bankName: 'BBVA - TACONMADRE',
@@ -651,6 +769,18 @@
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
+          // Asegurar compatibilidad con imgFront e imgBack si había estado previo
+          if (parsed.menu && Array.isArray(parsed.menu)) {
+            parsed.menu = parsed.menu.map(savedItem => {
+              const def = DEFAULT_MENU.find(d => d.id === savedItem.id) || {};
+              return {
+                ...def,
+                ...savedItem,
+                imgFront: savedItem.imgFront || def.imgFront || savedItem.img || '',
+                imgBack: savedItem.imgBack || def.imgBack || savedItem.img || ''
+              };
+            });
+          }
           appState = { ...appState, ...parsed };
         } else {
           saveState(false);
@@ -676,7 +806,6 @@
     window.addEventListener('storage', (event) => {
       if (event.key === STORAGE_KEY && event.newValue) {
         appState = JSON.parse(event.newValue);
-        // Validar si algún producto en el carrito del cliente se agotó
         validateCartAgainstStock();
         renderAll();
         showToast('Menú / Pedidos actualizados en tiempo real', 'info');
@@ -722,7 +851,7 @@
     }
 
     // =========================================================================
-    // 4. RENDERIZADO DE VISTA CLIENTE (MENÚ CON ESPACIO PARA FOTOS REALES)
+    // 4. RENDERIZADO DE VISTA CLIENTE (TARJETA 3D GIRATORIA EN LA IMAGEN)
     // =========================================================================
     function filterCategory(cat) {
       selectedCategory = cat;
@@ -734,6 +863,11 @@
         }
       });
       renderClientMenu();
+    }
+
+    function toggleImageFlip(cardElement) {
+      if (!cardElement) return;
+      cardElement.classList.toggle('is-flipped');
     }
 
     function renderClientMenu() {
@@ -749,39 +883,73 @@
         return `
           <article class="rounded-2xl bg-brand-slate border ${isAvailable ? 'border-gray-800 hover:border-brand-red/60' : 'border-gray-800/60 opacity-60'} overflow-hidden flex flex-col justify-between transition shadow-lg">
             <div>
-              <!-- ESPACIO DEDICADO PARA IMAGEN REAL CON FALLBACK VISUAL -->
-              <div class="relative h-44 w-full bg-brand-carbon overflow-hidden group">
-                <img 
-                  src="${item.img}" 
-                  alt="${item.name}" 
-                  class="w-full h-full object-cover transition-transform duration-500 ${isAvailable ? 'group-hover:scale-105' : 'grayscale'}"
-                  onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
-                />
-                <!-- Placeholder elegante que indica exactamente la ruta para colocar la foto real -->
-                <div class="hidden absolute inset-0 bg-gradient-to-br from-gray-900 via-brand-slate to-gray-900 flex flex-col items-center justify-center p-4 text-center border-b border-gray-800">
-                  <div class="w-12 h-12 rounded-full bg-brand-red/15 text-brand-red flex items-center justify-center mb-2">
-                    <i class="fa-solid fa-camera text-xl"></i>
+              <!-- TARJETA GIRATORIA 3D CON ZOOM SOLO EN EL CONTENEDOR DE LA IMAGEN -->
+              <div class="img-flip-scene relative h-44 w-full bg-brand-carbon select-none" onclick="toggleImageFlip(this.querySelector('.img-flip-card'))" title="Toca para girar 3D y ver el reverso">
+                <div class="img-flip-card">
+                  <!-- CARA FRONTAL DE LA IMAGEN -->
+                  <div class="img-flip-face bg-brand-carbon">
+                    <img 
+                      src="${item.imgFront}" 
+                      alt="${item.name} - Frente" 
+                      class="w-full h-full object-cover ${isAvailable ? '' : 'grayscale'}"
+                      onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+                    />
+                    <div class="hidden absolute inset-0 bg-gradient-to-br from-gray-900 via-brand-slate to-gray-900 flex flex-col items-center justify-center p-4 text-center border-b border-gray-800">
+                      <div class="w-11 h-11 rounded-full bg-brand-red/15 text-brand-red flex items-center justify-center mb-1.5">
+                        <i class="fa-solid fa-camera text-lg"></i>
+                      </div>
+                      <span class="text-xs font-bold text-gray-300">${item.name}</span>
+                      <span class="text-[10px] font-mono text-brand-gold mt-1 bg-black/50 px-2 py-0.5 rounded">Frente: ${item.imgFront}</span>
+                    </div>
+
+                    <!-- Badge de Disponibilidad -->
+                    <div class="absolute top-3 left-3 z-10">
+                      ${isAvailable
+                        ? `<span class="neon-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-black/80 text-brand-neon border border-brand-neon/60 backdrop-blur-sm">
+                            <span class="w-2 h-2 rounded-full bg-brand-neon"></span> DISPONIBLE
+                          </span>`
+                        : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-black/85 text-red-400 border border-red-500/50">
+                            <i class="fa-solid fa-ban"></i> AGOTADO
+                          </span>`
+                      }
+                    </div>
+
+                    <!-- Indicador de giro 3D -->
+                    <div class="absolute top-3 right-3 z-10 bg-black/75 backdrop-blur-sm px-2 py-1 rounded-lg border border-white/15 text-[10px] font-bold text-gray-200 flex items-center gap-1">
+                      <i class="fa-solid fa-rotate text-brand-gold"></i> 3D
+                    </div>
+
+                    <!-- Precio flotante -->
+                    <div class="absolute bottom-3 right-3 z-10 bg-black/85 backdrop-blur-md px-3 py-1 rounded-xl border border-brand-gold/40">
+                      <span class="text-base font-extrabold text-brand-gold">$${item.price}</span>
+                      <span class="text-[10px] text-gray-300">MXN</span>
+                    </div>
                   </div>
-                  <span class="text-xs font-bold text-gray-300">${item.name}</span>
-                  <span class="text-[10px] font-mono text-brand-gold mt-1 bg-black/50 px-2 py-0.5 rounded">Ruta foto: ${item.img}</span>
-                </div>
 
-                <!-- Badge de Disponibilidad en Tiempo Real -->
-                <div class="absolute top-3 left-3">
-                  ${isAvailable
-                    ? `<span class="neon-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-black/80 text-brand-neon border border-brand-neon/60 backdrop-blur-sm">
-                        <span class="w-2 h-2 rounded-full bg-brand-neon"></span> DISPONIBLE
-                      </span>`
-                    : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-black/85 text-red-400 border border-red-500/50">
-                        <i class="fa-solid fa-ban"></i> AGOTADO
-                      </span>`
-                  }
-                </div>
+                  <!-- CARA TRASERA (REVERSO) DE LA IMAGEN CON ZOOM -->
+                  <div class="img-flip-face img-flip-back bg-brand-carbon">
+                    <img 
+                      src="${item.imgBack}" 
+                      alt="${item.name} - Reverso" 
+                      class="w-full h-full object-cover scale-105 ${isAvailable ? '' : 'grayscale'}"
+                      onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+                    />
+                    <div class="hidden absolute inset-0 bg-gradient-to-br from-gray-900 via-brand-slate to-gray-900 flex flex-col items-center justify-center p-4 text-center border-b border-gray-800">
+                      <div class="w-11 h-11 rounded-full bg-brand-gold/15 text-brand-gold flex items-center justify-center mb-1.5">
+                        <i class="fa-solid fa-image text-lg"></i>
+                      </div>
+                      <span class="text-xs font-bold text-gray-300">${item.name} (Reverso)</span>
+                      <span class="text-[10px] font-mono text-brand-gold mt-1 bg-black/50 px-2 py-0.5 rounded">Reverso: ${item.imgBack}</span>
+                    </div>
 
-                <!-- Precio flotante -->
-                <div class="absolute bottom-3 right-3 bg-black/85 backdrop-blur-md px-3 py-1 rounded-xl border border-brand-gold/40">
-                  <span class="text-base font-extrabold text-brand-gold">$${item.price}</span>
-                  <span class="text-[10px] text-gray-300">MXN</span>
+                    <div class="absolute top-3 left-3 z-10 bg-black/80 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-brand-gold/40 text-[10px] font-bold text-brand-gold flex items-center gap-1">
+                      <i class="fa-solid fa-magnifying-glass-plus"></i> Vista Reverso
+                    </div>
+
+                    <div class="absolute top-3 right-3 z-10 bg-black/75 backdrop-blur-sm px-2 py-1 rounded-lg border border-white/15 text-[10px] font-bold text-gray-200 flex items-center gap-1">
+                      <i class="fa-solid fa-rotate-left text-brand-red"></i> Volver
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -980,11 +1148,19 @@
       }
 
       const customerName = document.getElementById('customer-name').value.trim();
+      const rawPhone = document.getElementById('customer-phone').value.trim();
+      const cleanPhone = rawPhone.replace(/\D/g, '');
       const address = document.getElementById('customer-address').value.trim();
       const notes = document.getElementById('order-notes').value.trim();
 
       if (!customerName || !address) {
         showToast('Por favor ingresa tu nombre y dirección o mesa.', 'error');
+        return;
+      }
+
+      if (cleanPhone.length < 10) {
+        showToast('Ingresa un número de teléfono válido (mínimo 10 dígitos) para el repartidor.', 'error');
+        document.getElementById('customer-phone').focus();
         return;
       }
 
@@ -1006,6 +1182,7 @@
       const newOrder = {
         id: `TM-${folioNum}`,
         customerName,
+        customerPhone: rawPhone,
         address,
         notes,
         items: JSON.parse(JSON.stringify(cart)),
@@ -1013,9 +1190,9 @@
         paymentMethod: selectedPayment,
         cashPaid,
         changeDue,
-        paymentVerified: selectedPayment !== 'transferencia', // Transferencia espera captura
+        paymentVerified: selectedPayment !== 'transferencia',
         status: selectedPayment === 'transferencia' ? 'Esperando captura de transferencia' : 'En preparación',
-        etaMinutes: null, // El admin lo asigna según distancia
+        etaMinutes: null,
         createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
@@ -1023,13 +1200,11 @@
       currentClientOrderId = newOrder.id;
       saveState(false);
 
-      // Limpiar carrito
       cart = [];
       document.getElementById('order-notes').value = '';
       document.getElementById('cash-paid-amount').value = '';
       renderCart();
 
-      // Mostrar modal de confirmación y banner superior
       openOrderStatusModal(newOrder.id);
       showToast(`¡Pedido ${newOrder.id} enviado a la taquería!`, 'success');
     }
@@ -1051,7 +1226,6 @@
         descEl.textContent = 'El taquero está revisando tu ubicación para asignar el tiempo exacto de llegada.';
       }
 
-      // Mostrar caja de transferencia si aplica
       const transferBox = document.getElementById('modal-transfer-box');
       if (order.paymentMethod === 'transferencia') {
         transferBox.classList.remove('hidden');
@@ -1120,7 +1294,6 @@
         return `
           <div class="bg-brand-slate rounded-2xl border ${isTransferPending ? 'border-sky-500/70' : 'border-gray-800'} p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-lg">
             <div>
-              <!-- Cabecera comanda -->
               <div class="flex items-start justify-between gap-2 border-b border-gray-800 pb-3">
                 <div>
                   <div class="flex items-center gap-2">
@@ -1131,6 +1304,7 @@
                     }">${order.status}</span>
                   </div>
                   <h4 class="font-bold text-base text-white mt-1">${order.customerName}</h4>
+                  ${order.customerPhone ? `<p class="text-xs text-brand-gold font-mono mt-0.5"><i class="fa-solid fa-phone mr-1"></i><a href="tel:${order.customerPhone.replace(/\D/g, '')}" class="hover:underline">${order.customerPhone}</a></p>` : ''}
                   <p class="text-xs text-gray-400"><i class="fa-solid fa-location-dot text-brand-red mr-1"></i>${order.address}</p>
                 </div>
                 <div class="text-right">
@@ -1141,7 +1315,6 @@
                 </div>
               </div>
 
-              <!-- Detalle de tacos -->
               <ul class="my-3 space-y-1 text-xs text-gray-200 bg-brand-carbon p-3 rounded-xl border border-gray-800">
                 ${order.items.map(i => `
                   <li class="flex justify-between">
@@ -1152,7 +1325,6 @@
                 ${order.notes ? `<li class="pt-1.5 mt-1.5 border-t border-gray-800 text-amber-300"><i class="fa-solid fa-comment-dots mr-1"></i>Nota: "${order.notes}"</li>` : ''}
               </ul>
 
-              <!-- Info de Cambio o Validación de Transferencia -->
               ${order.paymentMethod === 'efectivo' ? `
                 <div class="flex items-center justify-between text-xs bg-green-950/30 border border-green-500/30 px-3 py-2 rounded-xl mb-3">
                   <span class="text-gray-300">Paga con: <strong>$${order.cashPaid}</strong></span>
@@ -1170,7 +1342,6 @@
               ` : ''}
             </div>
 
-            <!-- Control de Tiempo de Llegada (ETA según distancia) y Estado -->
             <div class="border-t border-gray-800 pt-3 space-y-2.5">
               <div class="flex items-center justify-between text-xs">
                 <span class="text-gray-400 font-semibold">Tiempo aprox. de llegada:</span>
@@ -1244,7 +1415,7 @@
             <h4 class="font-bold text-sm text-white truncate">${item.name}</h4>
             <div class="flex items-center gap-2 mt-1">
               <span class="text-xs font-extrabold text-brand-gold">$${item.price} MXN</span>
-              <span class="text-[10px] text-gray-500 font-mono truncate">${item.img}</span>
+              <span class="text-[10px] text-gray-500 font-mono truncate">${item.imgFront}</span>
             </div>
           </div>
 
@@ -1266,7 +1437,7 @@
       const item = appState.menu.find(m => m.id === itemId);
       if (!item) return;
       item.available = !item.available;
-      saveState(true); // Incrementa versión del menú y actualiza QR
+      saveState(true);
       regenerateQR(false);
       showToast(`${item.name}: ${item.available ? 'DISPONIBLE' : 'AGOTADO'} (Menú QR actualizado)`, item.available ? 'success' : 'info');
     }
@@ -1281,23 +1452,39 @@
     // =========================================================================
     // 9. CÓDIGO QR DINÁMICO Y CONFIGURACIÓN BANCARIA
     // =========================================================================
+    function resetQrUrlDefault() {
+      const input = document.getElementById('admin-qr-base-url');
+      if (input) {
+        input.value = DEFAULT_PUBLIC_URL;
+        appState.publicUrl = DEFAULT_PUBLIC_URL;
+        saveState(false);
+        regenerateQR(true);
+      }
+    }
+
     function regenerateQR(notify = false) {
       const container = document.getElementById('qrcode-container');
       if (!container) return;
 
+      const urlInput = document.getElementById('admin-qr-base-url');
+      let rawUrl = urlInput ? urlInput.value.trim() : (appState.publicUrl || DEFAULT_PUBLIC_URL);
+      if (!rawUrl) rawUrl = DEFAULT_PUBLIC_URL;
+      appState.publicUrl = rawUrl;
+
       const availableCount = appState.menu.filter(m => m.available).length;
-      const baseUrl = window.location.href.split('?')[0];
-      const dynamicUrl = `${baseUrl}?menu_v=${appState.menuVersion}&items=${availableCount}`;
+      const cleanBase = rawUrl.split('?')[0];
+      const separator = cleanBase.includes('?') ? '&' : '?';
+      const dynamicUrl = `${cleanBase}${separator}v=${appState.menuVersion}&disp=${availableCount}`;
 
       document.getElementById('qr-version-label').textContent = appState.menuVersion;
-      document.getElementById('qr-url-preview').textContent = dynamicUrl;
+      document.getElementById('qr-url-preview').textContent = `Destino del QR: ${dynamicUrl}`;
 
       container.innerHTML = '';
       try {
         qrInstance = new QRCode(container, {
           text: dynamicUrl,
-          width: 200,
-          height: 200,
+          width: 240,
+          height: 240,
           colorDark: '#0F1115',
           colorLight: '#FFFFFF',
           correctLevel: QRCode.CorrectLevel.H
@@ -1308,16 +1495,46 @@
 
       if (notify) {
         saveState(true);
-        showToast(`Código QR sincronizado con versión #${appState.menuVersion}`, 'success');
+        showToast(`Código QR actualizado hacia ${cleanBase}`, 'success');
       }
     }
 
+    function downloadQRImage() {
+      const container = document.getElementById('qrcode-container');
+      if (!container) return;
+      const canvas = container.querySelector('canvas');
+      const img = container.querySelector('img');
+      let dataUrl = '';
+
+      if (canvas) {
+        dataUrl = canvas.toDataURL('image/png');
+      } else if (img && img.src) {
+        dataUrl = img.src;
+      }
+
+      if (!dataUrl) {
+        showToast('Genera primero el código QR.', 'error');
+        return;
+      }
+
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `QR-TACONMADRE-v${appState.menuVersion}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('Imagen PNG del código QR descargada.', 'success');
+    }
+
     function renderBusinessConfig() {
+      const qrInput = document.getElementById('admin-qr-base-url');
+      if (qrInput && document.activeElement !== qrInput) {
+        qrInput.value = appState.publicUrl || DEFAULT_PUBLIC_URL;
+      }
       document.getElementById('admin-cfg-bank').value = appState.config.bankName;
       document.getElementById('admin-cfg-clabe').value = appState.config.clabe;
       document.getElementById('admin-cfg-whatsapp').value = appState.config.whatsapp;
 
-      // Actualizar vista cliente también
       document.getElementById('client-bank-name').textContent = appState.config.bankName;
       document.getElementById('client-bank-clabe').textContent = appState.config.clabe;
       document.getElementById('client-whatsapp-num').textContent = appState.config.whatsapp;
@@ -1354,7 +1571,6 @@
       });
 
       const initialCash = Number(appState.config.initialCash) || 0;
-      // Efectivo físico en caja = Fondo inicial + Ventas en efectivo (o bien: Fondo inicial + Billetes recibidos - Cambios entregados)
       const totalBillsReceived = appState.orders
         .filter(o => o.paymentMethod === 'efectivo')
         .reduce((sum, o) => sum + (o.cashPaid || o.total), 0);
@@ -1400,8 +1616,23 @@
     }
 
     // =========================================================================
-    // 11. UTILIDADES (NOTIFICACIONES TOAST Y RENDER GENERAL)
+    // 11. UTILIDADES (NOTIFICACIONES TOAST, VISOR DE FOTO Y RENDER GENERAL)
     // =========================================================================
+    function openOwnersPhotoModal() {
+      const modal = document.getElementById('owners-photo-modal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeOwnersPhotoModal(event) {
+      if (event && event.target !== event.currentTarget) return;
+      const modal = document.getElementById('owners-photo-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeOwnersPhotoModal();
+    });
+
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
       const toast = document.createElement('div');
